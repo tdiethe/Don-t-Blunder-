@@ -1,0 +1,109 @@
+"""Stockfish wrapper: evaluate *every* legal move in a position."""
+
+from __future__ import annotations
+
+import os
+import shutil
+from dataclasses import dataclass
+
+import chess
+import chess.engine
+
+from .grading import win_percent
+
+
+def find_stockfish() -> str:
+    path = os.environ.get("STOCKFISH_PATH") or shutil.which("stockfish")
+    if not path and os.path.exists("/usr/games/stockfish"):
+        path = "/usr/games/stockfish"
+    if not path:
+        raise RuntimeError("Stockfish not found: install it or set STOCKFISH_PATH")
+    return path
+
+
+@dataclass(frozen=True)
+class MoveEval:
+    uci: str
+    san: str
+    cp: int | None  # from the mover's point of view
+    mate: int | None
+    win: float  # mover's win% after this move
+    loss: float = 0.0  # win% lost vs the best move
+
+
+def _split(score: chess.engine.Score) -> tuple[int | None, int | None]:
+    if score == chess.engine.MateGiven:
+        return None, 1
+    if score.is_mate():
+        return None, score.mate()
+    return score.score(), None
+
+
+class Engine:
+    def __init__(self, path: str | None = None, threads: int = 1, hash_mb: int = 128):
+        self._engine = chess.engine.SimpleEngine.popen_uci(path or find_stockfish())
+        self._engine.configure({"Threads": threads, "Hash": hash_mb})
+
+    def close(self) -> None:
+        self._engine.quit()
+
+    def __enter__(self) -> "Engine":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
+
+    def evaluate(self, board: chess.Board, depth: int) -> chess.engine.PovScore:
+        """Single-PV evaluation of the position (used for quick scanning)."""
+        info = self._engine.analyse(board, chess.engine.Limit(depth=depth))
+        return info["score"]
+
+    def evaluate_all_moves(self, board: chess.Board, depth: int) -> list[MoveEval]:
+        """Evaluate every legal move, best first, with win% loss filled in."""
+        mover = board.turn
+        legal = list(board.legal_moves)
+        if not legal:
+            return []
+        infos = self._engine.analyse(
+            board, chess.engine.Limit(depth=depth), multipv=len(legal)
+        )
+        scores: dict[chess.Move, chess.engine.Score] = {}
+        for info in infos:
+            if "pv" in info and info["pv"]:
+                scores[info["pv"][0]] = info["score"].pov(mover)
+        # MultiPV can occasionally drop lines; evaluate any stragglers directly.
+        for move in legal:
+            if move not in scores:
+                board.push(move)
+                try:
+                    if board.is_game_over():
+                        outcome = board.outcome()
+                        if outcome and outcome.winner == mover:
+                            scores[move] = chess.engine.Mate(1)  # this move mates
+                        else:
+                            scores[move] = chess.engine.Cp(0)
+                    else:
+                        scores[move] = self.evaluate(board, depth).pov(mover)
+                finally:
+                    board.pop()
+        return rank_moves(board, scores)
+
+
+def rank_moves(board: chess.Board, scores: dict[chess.Move, chess.engine.Score]) -> list[MoveEval]:
+    evals = []
+    for move, score in scores.items():
+        cp, mate = _split(score)
+        evals.append(
+            MoveEval(move.uci(), board.san(move), cp, mate, win_percent(cp=cp, mate=mate))
+        )
+    best = max(e.win for e in evals)
+    ranked = [
+        MoveEval(e.uci, e.san, e.cp, e.mate, e.win, round(best - e.win, 2)) for e in evals
+    ]
+    # Sort by win%, then by raw score to order e.g. several winning moves sensibly.
+    def key(e: MoveEval) -> tuple[float, float]:
+        raw = e.cp if e.cp is not None else (100_000 - e.mate if e.mate > 0 else -100_000 - e.mate)
+        return (-e.win, -raw)
+
+    ranked.sort(key=key)
+    return ranked

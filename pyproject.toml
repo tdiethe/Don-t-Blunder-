@@ -1,0 +1,23 @@
+[project]
+name = "dontblunder"
+version = "0.1.0"
+description = "Don't Blunder?? - a trainer built from real players' blunders, rated with TrueSkill"
+requires-python = ">=3.10"
+dependencies = [
+    "chess>=1.10",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+]
+
+[project.optional-dependencies]
+lichess-db = ["zstandard>=0.22"]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[tool.setuptools]
+packages = ["dontblunder"]
+
+[tool.setuptools.package-data]
+dontblunder = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

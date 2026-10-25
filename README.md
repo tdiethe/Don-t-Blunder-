@@ -1,2 +1,142 @@
-# Don-t-Blunder-
-Don't Blunder??
+# Don't Blunder??
+
+A chess trainer built from **real players' blunders**. Every position in the
+database is one where the person to move, in an actual game, played a move that
+threw the game away. Your job is simple: *don't*.
+
+Positions and players are both rated with **TrueSkill**, so every attempt is a
+little 1v1 game between you and the position.
+
+## Quick start
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e '.[dev,lichess-db]'
+
+# Option A: load the bundled (synthetic) demo puzzles, no engine needed
+python -m dontblunder load-json data/demo_puzzles.json
+
+# Option B: build puzzles from real games (needs Stockfish on PATH or $STOCKFISH_PATH)
+python -m dontblunder lichess <username> --max 300
+python -m dontblunder chesscom <username> --months 2
+python -m dontblunder ingest lichess_db_standard_rated_2024-01.pgn.zst \
+    --source lichess --require-evals --limit 5000
+
+python -m dontblunder serve        # http://127.0.0.1:8000
+pytest
+```
+
+The bundled `data/demo_puzzles.json` comes from weak Stockfish self-play
+(`python -m dontblunder demo`). It's only there so you can try the app without
+downloading anything. Real puzzles should come from human games.
+
+## How it works
+
+### 1. Mining blunders
+
+`dontblunder/ingest.py` walks the mainline of each game:
+
+1. **Get an eval for every position.** Lichess games often have
+   `[%eval …]` comments (about 6% of the monthly database dumps are analysed,
+   and `--require-evals` skips the rest without parsing them). Games with no
+   evals, e.g. from chess.com, get a quick shallow Stockfish pass (`--scan-depth`).
+2. **Flag candidates.** A move is a candidate when it costs the mover at least
+   30 percentage points of win probability, and the mover wasn't already lost
+   (at least 25% before the move).
+3. **Analyse every legal move** of each candidate position at `--depth` with
+   Stockfish MultiPV, and keep the position only if the played move is *still*
+   a blunder at that depth. All move evals are stored in `position_moves`.
+
+Positions are de-duplicated by FEN (without move counters). Common
+opening-trap blunders get an `occurrences` count instead of a duplicate row.
+Optional filters: `--min-elo/--max-elo`, and `--min-clock` to skip
+blunders made in time scrambles (uses `%clk`).
+
+### 2. What counts as "correct"
+
+Each move's eval is converted to **win probability** for the mover, using the
+same curve lichess uses (`grading.py`). A move's *loss* is the win% it gives up
+compared to the best move:
+
+| loss vs best | class      | puzzle outcome            |
+|--------------|------------|---------------------------|
+| < 2          | best       | **pass** (you win)        |
+| < 10         | good       | **pass**                  |
+| 10–20        | inaccuracy | **partial** (TrueSkill draw) |
+| 20–30        | mistake    | **fail** (puzzle wins)    |
+| ≥ 30         | blunder    | **fail**                  |
+
+Why win% rather than a raw centipawn threshold: a fixed cp threshold behaves
+badly at the extremes. Going from +12 to +9 is a 300cp "loss" that changes
+nothing, while +0.5 → −0.5 is only 100cp and really matters. Win% handles both.
+
+TrueSkill draws give a natural place for partial credit. An inaccuracy
+nudges both ratings towards each other, instead of being forced into pass or fail.
+Thresholds are configurable in `grading.Thresholds`.
+
+### 3. Ratings: TrueSkill
+
+`trueskill.py` is a small, dependency-free implementation of the two-player
+TrueSkill update with draws. It's checked against the reference package's
+published numbers, and is easy to port to mobile later.
+
+* New users **and** new positions start at μ=25, σ=8.33. The large σ means
+  early results move them quickly. A single strong newcomer can't skew a
+  well-established position much, because the position's σ will have shrunk.
+* τ (dynamics) keeps σ from collapsing to zero, so ratings can still drift as
+  the player pool changes.
+* Ratings are shown on an Elo-like scale (`1500 + 48·(μ−25)`; one β ≈ 76%
+  expected score ≈ 200 Elo). A `?` marks provisional ratings (σ > 4).
+* **Matchmaking** (`service.pick_puzzle`): among unseen positions closest to
+  the user's μ (minus a small offset, aiming for a ~60% pass rate),
+  sample one weighted by TrueSkill match quality.
+* Only your first attempt at a position is rated.
+
+## Layout
+
+```
+dontblunder/
+  trueskill.py   TrueSkill 1v1 with draws
+  grading.py     win% curve, move classification, outcome
+  engine.py      Stockfish wrapper: evaluate every legal move
+  ingest.py      PGN streaming → blunder candidates → verified puzzles
+  fetch.py       lichess / chess.com public API downloads
+  service.py     puzzle selection + attempt scoring
+  db.py          SQLite schema
+  app.py         FastAPI JSON API
+  static/        dependency-free frontend (board.js renders + drags pieces)
+tests/
+```
+
+API: `GET /api/puzzle/next`, `POST /api/puzzle/{id}/attempt {"uci": "e2e4"}`,
+`GET /api/me`, `GET /api/stats`. The legal-move list is sent with each puzzle,
+but the evaluations are only revealed after you've answered.
+
+## Ideas / next steps
+
+* **Seed position ratings from the blunderer's Elo.** A 1400 blitz player who
+  blundered says something about the position's difficulty. It's a biased
+  signal, though: in a game nobody warns you, and in a puzzle we do. A weak prior
+  (e.g. μ₀ from the mover's rating, larger σ) would probably converge faster
+  than a flat 25.
+* **"Was there a blunder?" mode.** Mix in positions where the played move was
+  fine, so users can't assume danger every time. That's closer to what happens
+  in a real game.
+* **Time pressure.** An optional clock per puzzle, maybe with TrueSkill scored
+  separately per time control.
+* **Outcome-based pass criterion.** As an alternative to a fixed win% band, pass
+  any move that keeps the same game-theoretic class (winning stays winning,
+  drawn stays drawn). That's especially useful in endgames with tablebases.
+* **Accounts and sync** (currently an anonymous cookie), leaderboards based
+  on the conservative μ−3σ, and spaced repetition of failed positions.
+* **Scale:** move SQLite → Postgres and run ingestion as a batch job (a
+  month of lichess has a lot of analysed games).
+* **Mobile:** the API is already JSON. The board is plain JS and can be wrapped,
+  or rebuilt natively.
+
+## Licensing note
+
+This repo is Apache-2.0. It uses `python-chess` (GPL-3.0) on the server side
+and calls Stockfish (GPL-3.0) as a separate process. That's fine for a hosted
+web app, but think about it before distributing binaries (e.g. a bundled
+mobile engine). The frontend has no third-party dependencies.

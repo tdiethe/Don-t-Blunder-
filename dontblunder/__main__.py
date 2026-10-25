@@ -1,0 +1,192 @@
+"""Command line: ``python -m dontblunder <command> ...``."""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import random
+import sys
+from pathlib import Path
+
+from . import db
+from .ingest import IngestOptions, ingest_games, iter_game_texts, iter_games, open_text
+
+POSITION_FIELDS = (
+    "epd fen blunder_uci blunder_san blunder_loss best_win n_legal n_ok source game_url ply "
+    "white black mover_elo time_control clock_seconds occurrences engine_depth"
+).split()
+MOVE_FIELDS = "uci san cp mate win loss".split()
+
+
+def _opts(args, source: str) -> IngestOptions:
+    return IngestOptions(
+        scan_depth=args.scan_depth, depth=args.depth, min_elo=args.min_elo,
+        max_elo=args.max_elo, min_clock=args.min_clock,
+        require_evals=getattr(args, "require_evals", False), source=source,
+    )
+
+
+def _run(conn, texts, args, source: str) -> None:
+    from .engine import Engine
+
+    opts = _opts(args, source)
+    with Engine(threads=args.threads, hash_mb=args.hash) as engine:
+        n = ingest_games(conn, iter_games(texts, opts.require_evals), engine, opts, args.limit)
+    total = conn.execute("SELECT COUNT(*) FROM positions").fetchone()[0]
+    print(f"added {n} puzzles ({total} in database)")
+
+
+def cmd_ingest(args) -> None:
+    conn = db.connect(args.db)
+    for path in args.files:
+        print(f"ingesting {path}")
+        with open_text(path) as fh:
+            _run(conn, iter_game_texts(fh), args, args.source)
+
+
+def cmd_lichess(args) -> None:
+    from .fetch import lichess_user_pgn
+
+    conn = db.connect(args.db)
+    pgn = lichess_user_pgn(args.username, args.max, analysed_only=not args.all)
+    _run(conn, iter_game_texts(io.StringIO(pgn)), args, "lichess")
+
+
+def cmd_chesscom(args) -> None:
+    from .fetch import chesscom_user_pgns
+
+    conn = db.connect(args.db)
+    for pgn in chesscom_user_pgns(args.username, args.months):
+        _run(conn, iter_game_texts(io.StringIO(pgn)), args, "chesscom")
+
+
+def cmd_demo(args) -> None:
+    """Weak-Stockfish self-play games -> puzzles. Synthetic, for trying the app."""
+    import chess
+    import chess.engine
+    import chess.pgn
+
+    from .engine import find_stockfish
+
+    rng = random.Random(args.seed)
+    texts = []
+    with chess.engine.SimpleEngine.popen_uci(find_stockfish()) as sf:
+        for g in range(args.games):
+            skill = rng.choice([0, 1, 2, 3, 4, 5])
+            sf.configure({"Skill Level": skill})
+            board = chess.Board()
+            game = chess.pgn.Game()
+            game.headers.update(Event="Demo self-play", Site="?", White=f"Stockfish skill {skill}",
+                                Black=f"Stockfish skill {skill}", Round=str(g + 1))
+            node = game
+            while not board.is_game_over() and board.ply() < 160:
+                move = sf.play(board, chess.engine.Limit(depth=rng.choice([1, 2, 3, 5]))).move
+                node = node.add_variation(move)
+                board.push(move)
+            game.headers["Result"] = board.result(claim_draw=True)
+            texts.append(str(game))
+            print(f"  game {g + 1}/{args.games} ({board.ply()} plies)")
+    _run(db.connect(args.db), texts, args, "demo")
+
+
+def cmd_export(args) -> None:
+    conn = db.connect(args.db)
+    out = []
+    for p in conn.execute("SELECT * FROM positions ORDER BY id"):
+        moves = conn.execute("SELECT * FROM position_moves WHERE position_id = ?", (p["id"],))
+        out.append({**{k: p[k] for k in POSITION_FIELDS},
+                    "moves": [{k: m[k] for k in MOVE_FIELDS} for m in moves]})
+    Path(args.out).write_text(json.dumps(out, indent=1))
+    print(f"exported {len(out)} positions to {args.out}")
+
+
+def cmd_load(args) -> None:
+    conn = db.connect(args.db)
+    n = 0
+    for p in json.loads(Path(args.file).read_text()):
+        if conn.execute("SELECT 1 FROM positions WHERE epd = ?", (p["epd"],)).fetchone():
+            continue
+        cols = ",".join(POSITION_FIELDS)
+        cur = conn.execute(
+            f"INSERT INTO positions ({cols}) VALUES ({','.join('?' * len(POSITION_FIELDS))})",
+            [p[k] for k in POSITION_FIELDS],
+        )
+        conn.executemany(
+            "INSERT INTO position_moves (position_id, uci, san, cp, mate, win, loss) VALUES (?,?,?,?,?,?,?)",
+            [(cur.lastrowid, *(m[k] for k in MOVE_FIELDS)) for m in p["moves"]],
+        )
+        n += 1
+    conn.commit()
+    print(f"loaded {n} positions")
+
+
+def cmd_serve(args) -> None:
+    import uvicorn
+
+    from .app import create_app
+
+    uvicorn.run(create_app(args.db), host=args.host, port=args.port)
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="dontblunder", description="Don't Blunder?? tools")
+    p.add_argument("--db", default=str(db.DEFAULT_DB), help="SQLite database path")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def engine_args(sp):
+        sp.add_argument("--depth", type=int, default=16, help="depth for every-move analysis")
+        sp.add_argument("--scan-depth", type=int, default=10, help="depth for games without %%eval")
+        sp.add_argument("--threads", type=int, default=2)
+        sp.add_argument("--hash", type=int, default=256, help="engine hash (MB)")
+        sp.add_argument("--min-elo", type=int)
+        sp.add_argument("--max-elo", type=int)
+        sp.add_argument("--min-clock", type=float, help="skip blunders made with < N seconds left")
+        sp.add_argument("--limit", type=int, help="stop after adding N puzzles")
+
+    sp = sub.add_parser("ingest", help="mine PGN files (.pgn/.zst/.bz2/.gz) for blunders")
+    sp.add_argument("files", nargs="+")
+    sp.add_argument("--source", default="pgn", help="label, e.g. lichess or chesscom")
+    sp.add_argument("--require-evals", action="store_true",
+                    help="only games with [%%eval] comments (fast; for lichess dumps)")
+    engine_args(sp)
+    sp.set_defaults(func=cmd_ingest)
+
+    sp = sub.add_parser("lichess", help="fetch a lichess user's games and mine them")
+    sp.add_argument("username")
+    sp.add_argument("--max", type=int, default=200)
+    sp.add_argument("--all", action="store_true", help="include games without server analysis")
+    engine_args(sp)
+    sp.set_defaults(func=cmd_lichess)
+
+    sp = sub.add_parser("chesscom", help="fetch a chess.com user's games and mine them")
+    sp.add_argument("username")
+    sp.add_argument("--months", type=int, default=1)
+    engine_args(sp)
+    sp.set_defaults(func=cmd_chesscom)
+
+    sp = sub.add_parser("demo", help="generate synthetic puzzles from weak engine self-play")
+    sp.add_argument("--games", type=int, default=20)
+    sp.add_argument("--seed", type=int, default=1)
+    engine_args(sp)
+    sp.set_defaults(func=cmd_demo)
+
+    sp = sub.add_parser("export-json", help="dump puzzles + move evals to JSON")
+    sp.add_argument("out")
+    sp.set_defaults(func=cmd_export)
+
+    sp = sub.add_parser("load-json", help="load puzzles from export-json output")
+    sp.add_argument("file")
+    sp.set_defaults(func=cmd_load)
+
+    sp = sub.add_parser("serve", help="run the web app")
+    sp.add_argument("--host", default="127.0.0.1")
+    sp.add_argument("--port", type=int, default=8000)
+    sp.set_defaults(func=cmd_serve)
+
+    args = p.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

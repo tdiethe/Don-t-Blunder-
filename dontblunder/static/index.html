@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Don't Blunder??</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>Don't Blunder<span class="qq">??</span></h1>
+    <div id="me" class="me"></div>
+  </header>
+
+  <main>
+    <section class="board-wrap">
+      <div id="board" class="board" aria-label="Chess board"></div>
+      <div id="promo" class="promo" hidden></div>
+    </section>
+
+    <aside class="panel">
+      <div id="prompt" class="prompt"></div>
+      <div id="result" class="result" hidden></div>
+      <div class="buttons">
+        <button id="next" hidden>Next position →</button>
+      </div>
+      <details id="moves-wrap" hidden>
+        <summary>All moves, engine-evaluated</summary>
+        <table id="moves"></table>
+      </details>
+    </aside>
+  </main>
+
+  <footer>
+    Positions come from real games where the player to move blundered.
+    Any move that doesn't throw away ≥10% win probability passes.
+    <span id="stats"></span>
+  </footer>
+
+  <script src="/static/board.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
