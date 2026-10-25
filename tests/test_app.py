@@ -10,22 +10,22 @@ FEN = "rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2"
 
 
 @pytest.fixture
-def client(tmp_path):
-    path = tmp_path / "t.sqlite3"
-    conn = db.connect(path)
-    cur = conn.execute(
+def client(db_target):
+    conn = db.connect(db_target)
+    pid = conn.execute(
         """INSERT INTO positions (epd, fen, blunder_uci, blunder_san, blunder_loss, best_win,
-               n_legal, n_ok, source, engine_depth) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+               n_legal, n_ok, source, engine_depth) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id""",
         (FEN.rsplit(" ", 2)[0], FEN, "g2g4", "g4", 48.0, 48.0, 3, 1, "test", 12),
-    )
+    ).fetchone()["id"]
     conn.executemany(
         "INSERT INTO position_moves (position_id, uci, san, cp, mate, win, loss) VALUES (?,?,?,?,?,?,?)",
-        [(cur.lastrowid, "e2e4", "e4", -20, None, 48.0, 0.0),
-         (cur.lastrowid, "a2a3", "a3", -100, None, 35.0, 13.0),
-         (cur.lastrowid, "g2g4", "g4", None, -1, 0.0, 48.0)],
+        [(pid, "e2e4", "e4", -20, None, 48.0, 0.0),
+         (pid, "a2a3", "a3", -100, None, 35.0, 13.0),
+         (pid, "g2g4", "g4", None, -1, 0.0, 48.0)],
     )
     conn.commit()
-    return TestClient(create_app(path))
+    conn.close()
+    return TestClient(create_app(db_target))
 
 
 def attempt(client, p, uci, time_used=4.0):

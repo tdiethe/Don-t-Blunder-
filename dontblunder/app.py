@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-import sqlite3
+import threading
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -30,12 +30,40 @@ def rating_json(r: Rating) -> dict:
             "provisional": r.sigma > 4.0}
 
 
-def create_app(db_path: str | os.PathLike | None = None) -> FastAPI:
-    conn = db.connect(db_path or db.DEFAULT_DB)
+def create_app(target: str | os.PathLike | None = None) -> FastAPI:
+    """``target``: SQLite path or postgres:// URL (default: $DATABASE_URL or local SQLite)."""
+    target = str(target) if target is not None else db.default_target()
+    if os.environ.get("VERCEL") and not db.is_postgres(target):
+        raise RuntimeError("On Vercel, set DATABASE_URL to a Postgres database (e.g. Neon)")
     app = FastAPI(title="Don't Blunder??")
 
-    def get_conn() -> sqlite3.Connection:
-        return conn
+    # The database is first touched on the first request, not at import, so
+    # serverless builds can import the app without database access.
+    # SQLite: one shared connection. Postgres: a connection per request, which
+    # suits serverless hosting (use the provider's pooled connection URL).
+    state: dict = {"ready": False, "shared": None}
+    lock = threading.Lock()
+
+    def ensure_ready() -> None:
+        with lock:
+            if not state["ready"]:
+                first = db.connect(target)  # creates/migrates the schema
+                if first.dialect == "sqlite":
+                    state["shared"] = first
+                else:
+                    first.close()
+                state["ready"] = True
+
+    def get_conn():
+        ensure_ready()
+        if state["shared"] is not None:
+            yield state["shared"]
+            return
+        conn = db.connect(target, init=False)
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def current_user(request: Request, response: Response, conn=Depends(get_conn)):
         user = service.get_or_create_user(conn, request.cookies.get(COOKIE))
@@ -54,13 +82,15 @@ def create_app(db_path: str | os.PathLike | None = None) -> FastAPI:
 
     @app.get("/api/stats")
     def stats(conn=Depends(get_conn)):
-        n = conn.execute("SELECT COUNT(*), COALESCE(SUM(attempts),0) FROM positions").fetchone()
-        return {"positions": n[0], "attempts": n[1]}
+        n = conn.execute(
+            "SELECT COUNT(*) AS positions, COALESCE(SUM(attempts), 0) AS attempts FROM positions"
+        ).fetchone()
+        return {"positions": n["positions"], "attempts": n["attempts"]}
 
     @app.get("/api/model")
     def model(conn=Depends(get_conn)):
         g = service.get_gamma(conn)
-        n = conn.execute("SELECT n FROM model_params WHERE name='gamma'").fetchone()[0]
+        n = conn.execute("SELECT n FROM model_params WHERE name='gamma'").fetchone()["n"]
         return {"gamma": {"mu": g.mu, "sigma": g.sigma, "n": n,
                           "elo_per_doubling": round(g.mu * trueskill.ELO_PER_MU),
                           "elo_per_doubling_sd": round(g.sigma * trueskill.ELO_PER_MU)},

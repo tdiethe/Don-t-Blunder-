@@ -33,7 +33,7 @@ def _run(conn, texts, args, source: str) -> None:
     opts = _opts(args, source)
     with Engine(threads=args.threads, hash_mb=args.hash) as engine:
         n = ingest_games(conn, iter_games(texts, opts.require_evals), engine, opts, args.limit)
-    total = conn.execute("SELECT COUNT(*) FROM positions").fetchone()[0]
+    total = conn.execute("SELECT COUNT(*) AS n FROM positions").fetchone()["n"]
     print(f"added {n} puzzles ({total} in database)")
 
 
@@ -108,13 +108,13 @@ def cmd_load(args) -> None:
         if conn.execute("SELECT 1 FROM positions WHERE epd = ?", (p["epd"],)).fetchone():
             continue
         cols = ",".join(POSITION_FIELDS)
-        cur = conn.execute(
-            f"INSERT INTO positions ({cols}) VALUES ({','.join('?' * len(POSITION_FIELDS))})",
+        pid = conn.execute(
+            f"INSERT INTO positions ({cols}) VALUES ({','.join('?' * len(POSITION_FIELDS))}) RETURNING id",
             [p[k] for k in POSITION_FIELDS],
-        )
+        ).fetchone()["id"]
         conn.executemany(
             "INSERT INTO position_moves (position_id, uci, san, cp, mate, win, loss) VALUES (?,?,?,?,?,?,?)",
-            [(cur.lastrowid, *(m[k] for k in MOVE_FIELDS)) for m in p["moves"]],
+            [(pid, *(m[k] for k in MOVE_FIELDS)) for m in p["moves"]],
         )
         n += 1
     conn.commit()
@@ -131,7 +131,8 @@ def cmd_serve(args) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="dontblunder", description="Don't Blunder?? tools")
-    p.add_argument("--db", default=str(db.DEFAULT_DB), help="SQLite database path")
+    p.add_argument("--db", default=None,
+                   help="SQLite path or postgres:// URL (default: $DATABASE_URL, else data/dontblunder.sqlite3)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def engine_args(sp):

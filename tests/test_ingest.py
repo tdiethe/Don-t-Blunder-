@@ -74,17 +74,17 @@ def _moves(blunder_loss):
     ]
 
 
-def test_store_position_and_dedupe():
-    conn = db.connect(":memory:")
+def test_store_position_and_dedupe(db_target):
+    conn = db.connect(db_target)
     opts = IngestOptions(depth=12, source="lichess")
     pid = store_position(conn, _cand(), _moves(48.2), opts)
     row = conn.execute("SELECT * FROM positions WHERE id = ?", (pid,)).fetchone()
     assert row["blunder_san"] == "g4"
     assert row["n_ok"] == 2
     assert row["game_url"] == "https://lichess.org/abcdefgh"
-    assert conn.execute("SELECT COUNT(*) FROM position_moves").fetchone()[0] == 3
+    assert conn.execute("SELECT COUNT(*) AS n FROM position_moves").fetchone()["n"] == 3
     assert store_position(conn, _cand(), _moves(48.2), opts) is None
-    assert conn.execute("SELECT occurrences FROM positions").fetchone()[0] == 2
+    assert conn.execute("SELECT occurrences FROM positions").fetchone()["occurrences"] == 2
 
 
 def test_store_rejects_if_deep_analysis_disagrees():
@@ -104,8 +104,8 @@ def test_engine_evaluates_every_move():
 
 
 @needs_stockfish
-def test_end_to_end_ingest_with_engine():
-    conn = db.connect(":memory:")
+def test_end_to_end_ingest_with_engine(db_target):
+    conn = db.connect(db_target)
     with Engine() as engine:
         n = ingest_games(conn, games(), engine, IngestOptions(depth=8), log=lambda *_: None)
     assert n == 1

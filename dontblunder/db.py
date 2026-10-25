@@ -1,24 +1,51 @@
-"""SQLite storage for positions, their per-move evaluations, users and attempts."""
+"""Storage for positions, their per-move evaluations, users and attempts.
+
+Two backends behind one small interface:
+
+* SQLite (default, a local file): development, tests, single-machine hosting.
+* Postgres (when DATABASE_URL / POSTGRES_URL is a postgres:// URL): serverless
+  hosting such as Vercel, where the filesystem doesn't persist.
+
+Queries are written once with ``?`` placeholders and dict-style rows; the
+Postgres wrapper translates placeholders. Use ``INSERT ... RETURNING id``
+rather than ``lastrowid`` (both backends support it).
+"""
 
 from __future__ import annotations
 
 import os
 import sqlite3
 from pathlib import Path
+from typing import Any, Iterable, Sequence
 
 from . import trueskill
 
-DEFAULT_DB = Path(os.environ.get("DONTBLUNDER_DB", "data/dontblunder.sqlite3"))
+DEFAULT_SQLITE = Path(os.environ.get("DONTBLUNDER_DB", "data/dontblunder.sqlite3"))
 
+
+def default_target() -> str:
+    return (
+        os.environ.get("DATABASE_URL")
+        or os.environ.get("POSTGRES_URL")
+        or str(DEFAULT_SQLITE)
+    )
+
+
+def is_postgres(target: str) -> bool:
+    return target.startswith(("postgres://", "postgresql://"))
+
+
+# {pk} differs per backend (SQLite needs exactly "INTEGER PRIMARY KEY" for an
+# auto-increment rowid alias). Everything else is portable.
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS positions (
-    id            INTEGER PRIMARY KEY,
+    id            {{pk}},
     epd           TEXT NOT NULL UNIQUE,     -- FEN without move counters (dedup key)
     fen           TEXT NOT NULL,
     blunder_uci   TEXT NOT NULL,            -- the move actually played in the game
     blunder_san   TEXT NOT NULL,
-    blunder_loss  REAL NOT NULL,            -- win% it threw away
-    best_win      REAL NOT NULL,            -- mover's win% with best play
+    blunder_loss  DOUBLE PRECISION NOT NULL, -- win% it threw away
+    best_win      DOUBLE PRECISION NOT NULL, -- mover's win% with best play
     n_legal       INTEGER NOT NULL,
     n_ok          INTEGER NOT NULL,         -- moves that would pass
     source        TEXT NOT NULL,            -- lichess / chesscom / pgn / demo
@@ -28,57 +55,57 @@ CREATE TABLE IF NOT EXISTS positions (
     black         TEXT,
     mover_elo     INTEGER,
     time_control  TEXT,
-    clock_seconds REAL,                     -- mover's clock when blundering, if known
+    clock_seconds DOUBLE PRECISION,         -- mover's clock when blundering, if known
     occurrences   INTEGER NOT NULL DEFAULT 1,
     engine_depth  INTEGER NOT NULL,
-    mu            REAL NOT NULL DEFAULT {trueskill.MU},
-    sigma         REAL NOT NULL DEFAULT {trueskill.SIGMA},
+    mu            DOUBLE PRECISION NOT NULL DEFAULT {trueskill.MU},
+    sigma         DOUBLE PRECISION NOT NULL DEFAULT {trueskill.SIGMA},
     attempts      INTEGER NOT NULL DEFAULT 0,
     passes        INTEGER NOT NULL DEFAULT 0,
-    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS positions_mu ON positions(mu);
 
 CREATE TABLE IF NOT EXISTS position_moves (
-    position_id INTEGER NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+    position_id BIGINT NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
     uci         TEXT NOT NULL,
     san         TEXT NOT NULL,
     cp          INTEGER,
     mate        INTEGER,
-    win         REAL NOT NULL,
-    loss        REAL NOT NULL,
+    win         DOUBLE PRECISION NOT NULL,
+    loss        DOUBLE PRECISION NOT NULL,
     PRIMARY KEY (position_id, uci)
 );
 
 CREATE TABLE IF NOT EXISTS users (
     id         TEXT PRIMARY KEY,
     name       TEXT,
-    mu         REAL NOT NULL DEFAULT {trueskill.MU},
-    sigma      REAL NOT NULL DEFAULT {trueskill.SIGMA},
+    mu         DOUBLE PRECISION NOT NULL DEFAULT {trueskill.MU},
+    sigma      DOUBLE PRECISION NOT NULL DEFAULT {trueskill.SIGMA},
     attempts   INTEGER NOT NULL DEFAULT 0,
     passes     INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS attempts (
-    id              INTEGER PRIMARY KEY,
+    id              {{pk}},
     user_id         TEXT NOT NULL REFERENCES users(id),
-    position_id     INTEGER NOT NULL REFERENCES positions(id),
+    position_id     BIGINT NOT NULL REFERENCES positions(id),
     uci             TEXT NOT NULL,
-    loss            REAL NOT NULL,
+    loss            DOUBLE PRECISION NOT NULL,
     outcome         TEXT NOT NULL,
     rated           INTEGER NOT NULL,
-    user_mu_before  REAL, user_sigma_before REAL,
-    user_mu_after   REAL, user_sigma_after  REAL,
-    pos_mu_before   REAL, pos_sigma_before  REAL,
-    pos_mu_after    REAL, pos_sigma_after   REAL,
-    time_limit      REAL,                   -- seconds on the clock (NULL = untimed)
-    time_used       REAL,
+    user_mu_before  DOUBLE PRECISION, user_sigma_before DOUBLE PRECISION,
+    user_mu_after   DOUBLE PRECISION, user_sigma_after  DOUBLE PRECISION,
+    pos_mu_before   DOUBLE PRECISION, pos_sigma_before  DOUBLE PRECISION,
+    pos_mu_after    DOUBLE PRECISION, pos_sigma_after   DOUBLE PRECISION,
+    time_limit      DOUBLE PRECISION,       -- seconds on the clock (NULL = untimed)
+    time_used       DOUBLE PRECISION,
     timed_out       INTEGER NOT NULL DEFAULT 0,
-    time_weight     REAL,                   -- x = log2(t / T_REF) used for scoring
-    gamma_mu_before REAL, gamma_sigma_before REAL,
-    gamma_mu_after  REAL, gamma_sigma_after  REAL,
-    created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    time_weight     DOUBLE PRECISION,       -- x = log2(t / T_REF) used for scoring
+    gamma_mu_before DOUBLE PRECISION, gamma_sigma_before DOUBLE PRECISION,
+    gamma_mu_after  DOUBLE PRECISION, gamma_sigma_after  DOUBLE PRECISION,
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS attempts_user ON attempts(user_id, position_id);
 
@@ -86,43 +113,112 @@ CREATE INDEX IF NOT EXISTS attempts_user ON attempts(user_id, position_id);
 CREATE TABLE IF NOT EXISTS issues (
     id          TEXT PRIMARY KEY,
     user_id     TEXT NOT NULL REFERENCES users(id),
-    position_id INTEGER NOT NULL REFERENCES positions(id),
-    time_limit  REAL NOT NULL,
-    issued_at   REAL NOT NULL,              -- unix seconds
+    position_id BIGINT NOT NULL REFERENCES positions(id),
+    time_limit  DOUBLE PRECISION NOT NULL,
+    issued_at   DOUBLE PRECISION NOT NULL,  -- unix seconds
     used        INTEGER NOT NULL DEFAULT 0
 );
 
 -- Global model parameters with Gaussian beliefs (e.g. the time coefficient).
 CREATE TABLE IF NOT EXISTS model_params (
     name  TEXT PRIMARY KEY,
-    mu    REAL NOT NULL,
-    sigma REAL NOT NULL,
+    mu    DOUBLE PRECISION NOT NULL,
+    sigma DOUBLE PRECISION NOT NULL,
     n     INTEGER NOT NULL DEFAULT 0
 );
+
+-- Progress of long ingestion runs, so they can resume.
+CREATE TABLE IF NOT EXISTS ingest_runs (
+    source_file   TEXT PRIMARY KEY,
+    games_seen    BIGINT NOT NULL DEFAULT 0,
+    puzzles_added INTEGER NOT NULL DEFAULT 0,
+    finished      INTEGER NOT NULL DEFAULT 0,
+    updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
+
+PK = {
+    "sqlite": "INTEGER PRIMARY KEY",
+    "postgres": "BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY",
+}
 
 # Columns added after the first release, for databases created before them.
 MIGRATIONS = {
     "attempts": [
-        "time_limit REAL", "time_used REAL", "timed_out INTEGER NOT NULL DEFAULT 0",
-        "time_weight REAL", "gamma_mu_before REAL", "gamma_sigma_before REAL",
-        "gamma_mu_after REAL", "gamma_sigma_after REAL",
+        "time_limit DOUBLE PRECISION", "time_used DOUBLE PRECISION",
+        "timed_out INTEGER NOT NULL DEFAULT 0", "time_weight DOUBLE PRECISION",
+        "gamma_mu_before DOUBLE PRECISION", "gamma_sigma_before DOUBLE PRECISION",
+        "gamma_mu_after DOUBLE PRECISION", "gamma_sigma_after DOUBLE PRECISION",
     ],
 }
 
 
-def connect(path: str | Path = DEFAULT_DB) -> sqlite3.Connection:
-    path = Path(path)
-    if str(path) != ":memory:":
-        path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.executescript(SCHEMA)
-    for table, columns in MIGRATIONS.items():
-        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
-        for col in columns:
-            if col.split()[0] not in have:
-                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+def _dict_row(cursor: sqlite3.Cursor, row: tuple) -> dict:
+    return {d[0]: v for d, v in zip(cursor.description, row)}
+
+
+class Connection:
+    """A DB-API connection with ``?`` placeholders and dict rows on both backends."""
+
+    def __init__(self, raw: Any, dialect: str):
+        self.raw = raw
+        self.dialect = dialect
+
+    def _sql(self, sql: str) -> str:
+        return sql.replace("?", "%s") if self.dialect == "postgres" else sql
+
+    def execute(self, sql: str, params: Sequence[Any] = ()):
+        return self.raw.execute(self._sql(sql), tuple(params))
+
+    def executemany(self, sql: str, seq: Iterable[Sequence[Any]]) -> None:
+        if self.dialect == "postgres":
+            with self.raw.cursor() as cur:
+                cur.executemany(self._sql(sql), [tuple(p) for p in seq])
+        else:
+            self.raw.executemany(sql, seq)
+
+    def commit(self) -> None:
+        self.raw.commit()
+
+    def rollback(self) -> None:
+        self.raw.rollback()
+
+    def close(self) -> None:
+        self.raw.close()
+
+    def init_schema(self) -> None:
+        script = SCHEMA.replace("{pk}", PK[self.dialect])
+        if self.dialect == "postgres":
+            self.raw.execute(script)  # no params: psycopg runs multiple statements
+            for table, columns in MIGRATIONS.items():
+                for col in columns:
+                    self.raw.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col}")
+        else:
+            self.raw.executescript(script)
+            for table, columns in MIGRATIONS.items():
+                have = {r["name"] for r in self.raw.execute(f"PRAGMA table_info({table})")}
+                for col in columns:
+                    if col.split()[0] not in have:
+                        self.raw.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+        self.commit()
+
+
+def connect(target: str | os.PathLike | None = None, init: bool = True) -> Connection:
+    """Open a connection; ``target`` is a postgres:// URL or an SQLite path."""
+    target = str(target) if target is not None else default_target()
+    if is_postgres(target):
+        import psycopg  # only needed when using Postgres
+        from psycopg.rows import dict_row
+
+        conn = Connection(psycopg.connect(target, row_factory=dict_row), "postgres")
+    else:
+        if target != ":memory:":
+            Path(target).parent.mkdir(parents=True, exist_ok=True)
+        raw = sqlite3.connect(target, check_same_thread=False)
+        raw.row_factory = _dict_row
+        raw.execute("PRAGMA foreign_keys = ON")
+        raw.execute("PRAGMA journal_mode = WAL")
+        conn = Connection(raw, "sqlite")
+    if init:
+        conn.init_schema()
     return conn

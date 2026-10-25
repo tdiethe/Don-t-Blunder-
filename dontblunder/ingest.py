@@ -16,7 +16,6 @@ import bz2
 import gzip
 import io
 import re
-import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Iterator, TextIO
@@ -25,6 +24,7 @@ import chess
 import chess.engine
 import chess.pgn
 
+from .db import Connection
 from .engine import Engine, MoveEval
 from .grading import (
     DEFAULT_THRESHOLDS,
@@ -183,7 +183,7 @@ def game_url(headers: chess.pgn.Headers) -> str | None:
 
 
 def store_position(
-    conn: sqlite3.Connection,
+    conn: Connection,
     cand: Candidate,
     moves: list[MoveEval],
     opts: IngestOptions,
@@ -202,7 +202,7 @@ def store_position(
     epd = cand.board.epd()
     existing = conn.execute("SELECT id FROM positions WHERE epd = ?", (epd,)).fetchone()
     if existing:
-        conn.execute("UPDATE positions SET occurrences = occurrences + 1 WHERE id = ?", (existing[0],))
+        conn.execute("UPDATE positions SET occurrences = occurrences + 1 WHERE id = ?", (existing["id"],))
         return None
 
     h = cand.headers
@@ -210,14 +210,14 @@ def store_position(
         """INSERT INTO positions (epd, fen, blunder_uci, blunder_san, blunder_loss, best_win,
                n_legal, n_ok, source, game_url, ply, white, black, mover_elo, time_control,
                clock_seconds, engine_depth)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id""",
         (
             epd, cand.board.fen(), played.uci, played.san, played.loss, best_win,
             len(moves), n_ok, opts.source, game_url(h), cand.ply, h.get("White"),
             h.get("Black"), cand.mover_elo, h.get("TimeControl"), cand.clock, opts.depth,
         ),
     )
-    pid = cur.lastrowid
+    pid = cur.fetchone()["id"]
     conn.executemany(
         "INSERT INTO position_moves (position_id, uci, san, cp, mate, win, loss) VALUES (?,?,?,?,?,?,?)",
         [(pid, m.uci, m.san, m.cp, m.mate, round(m.win, 2), m.loss) for m in moves],
@@ -226,7 +226,7 @@ def store_position(
 
 
 def ingest_games(
-    conn: sqlite3.Connection,
+    conn: Connection,
     games: Iterable[chess.pgn.Game],
     engine: Engine,
     opts: IngestOptions,

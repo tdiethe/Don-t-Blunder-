@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import random
-import sqlite3
 import time
 import uuid
 from dataclasses import dataclass
 
 from . import timemodel, trueskill
+from .db import Connection
 from .grading import DEFAULT_THRESHOLDS, Outcome, Thresholds, classify, outcome_for
 from .trueskill import Rating
 
@@ -36,7 +36,7 @@ class AttemptResult:
     gamma_after: Rating
 
 
-def get_or_create_user(conn: sqlite3.Connection, user_id: str | None) -> sqlite3.Row:
+def get_or_create_user(conn: Connection, user_id: str | None) -> dict:
     if user_id:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if row:
@@ -48,8 +48,8 @@ def get_or_create_user(conn: sqlite3.Connection, user_id: str | None) -> sqlite3
 
 
 def pick_puzzle(
-    conn: sqlite3.Connection, user: sqlite3.Row, rng: random.Random | None = None
-) -> sqlite3.Row | None:
+    conn: Connection, user: dict, rng: random.Random | None = None
+) -> dict | None:
     """Choose an unseen position, weighted by TrueSkill match quality."""
     rng = rng or random.Random()
     target = Rating(user["mu"] - TARGET_OFFSET, user["sigma"])
@@ -70,35 +70,40 @@ def pick_puzzle(
     return rng.choices(rows, weights=weights, k=1)[0]
 
 
-def legal_moves(conn: sqlite3.Connection, position_id: int) -> list[str]:
-    return [r[0] for r in conn.execute(
+def legal_moves(conn: Connection, position_id: int) -> list[str]:
+    return [r["uci"] for r in conn.execute(
         "SELECT uci FROM position_moves WHERE position_id = ?", (position_id,)
     )]
 
 
-def move_table(conn: sqlite3.Connection, position_id: int) -> list[sqlite3.Row]:
+def move_table(conn: Connection, position_id: int) -> list[dict]:
     return conn.execute(
         "SELECT * FROM position_moves WHERE position_id = ? ORDER BY loss, win DESC",
         (position_id,),
     ).fetchall()
 
 
-def get_gamma(conn: sqlite3.Connection) -> Rating:
-    row = conn.execute("SELECT mu, sigma FROM model_params WHERE name = 'gamma'").fetchone()
-    if row is None:
-        g = timemodel.GAMMA_PRIOR
-        conn.execute("INSERT INTO model_params (name, mu, sigma) VALUES ('gamma', ?, ?)",
-                     (g.mu, g.sigma))
-        return g
+def get_gamma(conn: Connection, lock: bool = False) -> Rating:
+    """The time coefficient's current belief. ``lock`` holds its row until commit
+    (Postgres), so concurrent attempts don't overwrite each other's update."""
+    g = timemodel.GAMMA_PRIOR
+    conn.execute(
+        "INSERT INTO model_params (name, mu, sigma) VALUES ('gamma', ?, ?) ON CONFLICT (name) DO NOTHING",
+        (g.mu, g.sigma),
+    )
+    sql = "SELECT mu, sigma FROM model_params WHERE name = 'gamma'"
+    if lock and conn.dialect == "postgres":
+        sql += " FOR UPDATE"
+    row = conn.execute(sql).fetchone()
     return Rating(row["mu"], row["sigma"])
 
 
 def issue_puzzle(
-    conn: sqlite3.Connection,
-    user: sqlite3.Row,
+    conn: Connection,
+    user: dict,
     rng: random.Random | None = None,
     now: float | None = None,
-) -> tuple[sqlite3.Row, dict] | None:
+) -> tuple[dict, dict] | None:
     """Pick a puzzle and start its clock. Returns (position, issue)."""
     rng = rng or random.Random()
     pos = pick_puzzle(conn, user, rng)
@@ -118,8 +123,8 @@ class InvalidIssue(Exception):
 
 
 def submit_attempt(
-    conn: sqlite3.Connection,
-    user: sqlite3.Row,
+    conn: Connection,
+    user: dict,
     position_id: int,
     uci: str | None,
     issue_id: str,
@@ -160,7 +165,7 @@ def submit_attempt(
 
     user_before = Rating(user["mu"], user["sigma"])
     puzzle_before = Rating(pos["mu"], pos["sigma"])
-    gamma_before = get_gamma(conn)
+    gamma_before = get_gamma(conn, lock=True)
     rated = conn.execute(
         "SELECT 1 FROM attempts WHERE user_id = ? AND position_id = ? LIMIT 1",
         (user["id"], position_id),
