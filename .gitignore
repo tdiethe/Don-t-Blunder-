@@ -6,3 +6,4 @@ data/*.sqlite3*
 *.pgn
 *.pgn.zst
 *.egg-info/
+standalone/dont-blunder.html
