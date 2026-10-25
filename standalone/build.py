@@ -28,6 +28,7 @@ for p in json.loads((repo / "data/demo_puzzles.json").read_text()):
 
 html = (here / "template.html").read_text()
 html = html.replace("/*PUZZLES*/", json.dumps(puzzles, separators=(",", ":")))
+html = html.replace("/*PIECES_JS*/", (repo / "dontblunder/static/pieces.js").read_text())
 html = html.replace("/*BOARD_JS*/", (repo / "dontblunder/static/board.js").read_text())
 html = html.replace("/*APP_JS*/", (here / "app.js").read_text())
 out.write_text(html)

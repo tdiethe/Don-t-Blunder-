@@ -20,6 +20,28 @@ const board = new Board($("board"), {
   }),
 });
 
+// Piece set choice is a per-device preference.
+function setupPieceSets() {
+  const sel = $("piece-set");
+  let chosen = DEFAULT_PIECE_SET;
+  try { chosen = localStorage.getItem("dontblunder-pieces") || chosen; } catch (_) {}
+  if (!PIECE_SETS[chosen]) chosen = DEFAULT_PIECE_SET;
+  sel.innerHTML = Object.entries(PIECE_SETS)
+    .map(([k, v]) => `<option value="${k}"${k === chosen ? " selected" : ""}>${v.name}</option>`).join("");
+  board.setPieceImages(PIECE_SETS[chosen].images);
+  sel.onchange = () => {
+    board.setPieceImages(PIECE_SETS[sel.value].images);
+    try { localStorage.setItem("dontblunder-pieces", sel.value); } catch (_) {}
+  };
+}
+
+function showTurn(fen) {
+  const white = fen.split(" ")[1] === "w";
+  $("turn-dot").className = `turn-dot ${white ? "w" : "b"}`;
+  $("turn-text").innerHTML = `${white ? "White" : "Black"} to move <small>· you're at the bottom</small>`;
+  $("turn").hidden = false;
+}
+
 async function api(path, body) {
   const res = await fetch(path, body ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -61,6 +83,7 @@ async function loadNext() {
   }
   board.set(puzzle.fen, puzzle.legal);
   board.setInteractive(true);
+  showTurn(puzzle.fen);
   showMe(puzzle.me);
   startClock(puzzle.time_limit);
   const side = puzzle.fen.split(" ")[1] === "w" ? "White" : "Black";
@@ -168,6 +191,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === "ArrowRight") && !$("next").hidden) loadNext();
 });
 
+setupPieceSets();
 Promise.all([api("/api/stats"), api("/api/model")]).then(([s, m]) => {
   const g = m.gamma;
   $("stats").textContent = `${s.positions} positions · ${s.attempts} attempts so far. ` +

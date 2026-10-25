@@ -43,7 +43,15 @@ h1 { white-space: nowrap; font-size: 1.6rem; margin: 16px 0; letter-spacing: -0.
 main { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
 
+.board-col { display: grid; gap: 10px; min-width: 0; }
 .board-wrap { position: relative; }
+.turn { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
+.turn-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--fg); flex: none; }
+.turn-dot.w { background: #fff; }
+.turn-dot.b { background: #111; }
+.turn small { font-weight: 400; color: var(--muted); font-size: 0.9rem; }
+.setting { color: var(--muted); font-size: 0.9rem; display: flex; gap: 8px; align-items: center; }
+.setting select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; }
 .board {
   position: relative;
   display: grid;
@@ -84,6 +92,7 @@ main { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); ga
 }
 .pc.w { color: #fff; -webkit-text-stroke: 1.5px #222; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
 .pc.b { color: #111; text-shadow: 0 1px 1px rgba(255,255,255,.25); }
+.pc.img { width: 100%; height: 100%; background-size: cover; background-repeat: no-repeat; }
 .drag { position: fixed; pointer-events: none; z-index: 10; transform: translate(-50%, -50%); }
 svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
@@ -98,7 +107,7 @@ svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-ev
 }
 .prompt h2 { margin: 0 0 6px; font-size: 1.25rem; }
 .prompt p { margin: 0; color: var(--muted); }
-.clock { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.clock { display: flex; align-items: center; gap: 10px; }
 .clock .track { flex: 1; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 #clock-bar { height: 100%; background: var(--pass); transition: width .1s linear; }
 #clock-bar.low { background: var(--fail); }

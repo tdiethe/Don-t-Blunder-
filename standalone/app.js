@@ -215,6 +215,28 @@ const board = new Board($("board"), {
   }),
 });
 
+// Piece set choice is a per-device preference.
+function setupPieceSets() {
+  const sel = $("piece-set");
+  let chosen = DEFAULT_PIECE_SET;
+  try { chosen = localStorage.getItem("dontblunder-pieces") || chosen; } catch (_) {}
+  if (!PIECE_SETS[chosen]) chosen = DEFAULT_PIECE_SET;
+  sel.innerHTML = Object.entries(PIECE_SETS)
+    .map(([k, v]) => `<option value="${k}"${k === chosen ? " selected" : ""}>${v.name}</option>`).join("");
+  board.setPieceImages(PIECE_SETS[chosen].images);
+  sel.onchange = () => {
+    board.setPieceImages(PIECE_SETS[sel.value].images);
+    try { localStorage.setItem("dontblunder-pieces", sel.value); } catch (_) {}
+  };
+}
+
+function showTurn(fen) {
+  const white = fen.split(" ")[1] === "w";
+  $("turn-dot").className = `turn-dot ${white ? "w" : "b"}`;
+  $("turn-text").innerHTML = `${white ? "White" : "Black"} to move <small>· you're at the bottom</small>`;
+  $("turn").hidden = false;
+}
+
 const ratingText = (r) => `${toElo(r.mu)}${r.sigma > 4 ? "?" : ""}`;
 function delta(a, b) {
   const d = toElo(b.mu) - toElo(a.mu);
@@ -275,12 +297,12 @@ function loadNext() {
   current = { puzzle, limit };
   board.set(puzzle.fen, puzzle.moves.map((m) => m.uci));
   board.setInteractive(true);
+  showTurn(puzzle.fen);
   const r = puzzleRating(puzzle.id);
-  const side = puzzle.fen.split(" ")[1] === "w" ? "White" : "Black";
   const solved = r.attempts ? `${Math.round((100 * r.passes) / r.attempts)}% of ${r.attempts} passed` : "not tried yet";
   const replay = store.me.seen.includes(puzzle.id) ? `<span class="chip">replay, unrated</span>` : "";
   $("prompt").innerHTML =
-    `<h2>${side} to play. Don't blunder.</h2>` +
+    `<h2>Find a move that doesn't blunder</h2>` +
     `<p class="sub">In the game, the player to move here threw the position away. Find any move that doesn't.</p>` +
     `<div class="chips"><span class="chip">puzzle ${ratingText(r)}</span><span class="chip">${solved}</span>` +
     `<span class="chip">${limit}s on the clock</span>${replay}</div>`;
@@ -349,4 +371,5 @@ document.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === "ArrowRight") && !$("next").hidden) loadNext();
 });
 
+setupPieceSets();
 initStore().then(() => { showMe(); showStats(); loadNext(); });
