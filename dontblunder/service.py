@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import random
 import sqlite3
+import time
 import uuid
 from dataclasses import dataclass
 
-from . import trueskill
+from . import timemodel, trueskill
 from .grading import DEFAULT_THRESHOLDS, Outcome, Thresholds, classify, outcome_for
 from .trueskill import Rating
 
@@ -21,12 +22,18 @@ CANDIDATE_POOL = 60
 class AttemptResult:
     outcome: Outcome
     classification: str
-    loss: float
+    loss: float | None
     rated: bool
     user_before: Rating
     user_after: Rating
     puzzle_before: Rating
     puzzle_after: Rating
+    timed_out: bool
+    time_limit: float
+    time_used: float
+    scored_at: float | None  # seconds the attempt was scored at (None if unrated)
+    gamma_before: Rating
+    gamma_after: Rating
 
 
 def get_or_create_user(conn: sqlite3.Connection, user_id: str | None) -> sqlite3.Row:
@@ -76,39 +83,97 @@ def move_table(conn: sqlite3.Connection, position_id: int) -> list[sqlite3.Row]:
     ).fetchall()
 
 
+def get_gamma(conn: sqlite3.Connection) -> Rating:
+    row = conn.execute("SELECT mu, sigma FROM model_params WHERE name = 'gamma'").fetchone()
+    if row is None:
+        g = timemodel.GAMMA_PRIOR
+        conn.execute("INSERT INTO model_params (name, mu, sigma) VALUES ('gamma', ?, ?)",
+                     (g.mu, g.sigma))
+        return g
+    return Rating(row["mu"], row["sigma"])
+
+
+def issue_puzzle(
+    conn: sqlite3.Connection,
+    user: sqlite3.Row,
+    rng: random.Random | None = None,
+    now: float | None = None,
+) -> tuple[sqlite3.Row, dict] | None:
+    """Pick a puzzle and start its clock. Returns (position, issue)."""
+    rng = rng or random.Random()
+    pos = pick_puzzle(conn, user, rng)
+    if pos is None:
+        return None
+    issue = {"id": uuid.uuid4().hex, "time_limit": timemodel.sample_time_limit(rng)}
+    conn.execute(
+        "INSERT INTO issues (id, user_id, position_id, time_limit, issued_at) VALUES (?,?,?,?,?)",
+        (issue["id"], user["id"], pos["id"], issue["time_limit"], now or time.time()),
+    )
+    conn.commit()
+    return pos, issue
+
+
+class InvalidIssue(Exception):
+    pass
+
+
 def submit_attempt(
     conn: sqlite3.Connection,
     user: sqlite3.Row,
     position_id: int,
-    uci: str,
+    uci: str | None,
+    issue_id: str,
+    client_time_used: float | None = None,
+    now: float | None = None,
     thresholds: Thresholds = DEFAULT_THRESHOLDS,
 ) -> AttemptResult:
+    """Grade a move (``uci=None`` means the clock ran out) and update ratings."""
+    now = now or time.time()
     pos = conn.execute("SELECT * FROM positions WHERE id = ?", (position_id,)).fetchone()
     if pos is None:
         raise KeyError("unknown position")
-    move = conn.execute(
-        "SELECT * FROM position_moves WHERE position_id = ? AND uci = ?", (position_id, uci)
+    issue = conn.execute(
+        "SELECT * FROM issues WHERE id = ? AND user_id = ? AND position_id = ? AND used = 0",
+        (issue_id, user["id"], position_id),
     ).fetchone()
-    if move is None:
-        raise ValueError("illegal move")
+    if issue is None:
+        raise InvalidIssue("unknown or already used puzzle ticket")
+    move = None
+    if uci is not None:
+        move = conn.execute(
+            "SELECT * FROM position_moves WHERE position_id = ? AND uci = ?", (position_id, uci)
+        ).fetchone()
+        if move is None:
+            raise ValueError("illegal move")
 
-    cls = classify(move["loss"], thresholds)
-    outcome = outcome_for(cls)
+    # Trust the client's (more precise) clock, but never beyond what the server saw.
+    limit = issue["time_limit"]
+    elapsed = max(now - issue["issued_at"], 0.0)
+    time_used = elapsed if client_time_used is None else min(max(client_time_used, 0.0), elapsed)
+    timed_out = move is None or time_used > limit or elapsed > limit + timemodel.GRACE_SECONDS
+
+    if move is not None:
+        cls = classify(move["loss"], thresholds).value
+        outcome = Outcome.FAIL if timed_out else outcome_for(classify(move["loss"], thresholds))
+    else:
+        cls, outcome = "timeout", Outcome.FAIL
+
     user_before = Rating(user["mu"], user["sigma"])
     puzzle_before = Rating(pos["mu"], pos["sigma"])
+    gamma_before = get_gamma(conn)
     rated = conn.execute(
         "SELECT 1 FROM attempts WHERE user_id = ? AND position_id = ? LIMIT 1",
         (user["id"], position_id),
     ).fetchone() is None
 
-    user_after, puzzle_after = user_before, puzzle_before
+    user_after, puzzle_after, gamma_after = user_before, puzzle_before, gamma_before
+    scored_at = x = None
     if rated:
-        if outcome is Outcome.PASS:
-            user_after, puzzle_after = trueskill.rate_1vs1(user_before, puzzle_before)
-        elif outcome is Outcome.FAIL:
-            puzzle_after, user_after = trueskill.rate_1vs1(puzzle_before, user_before)
-        else:
-            user_after, puzzle_after = trueskill.rate_1vs1(user_before, puzzle_before, drawn=True)
+        scored_at = timemodel.scoring_time(outcome, limit, time_used)
+        x = timemodel.time_weight(scored_at)
+        user_after, puzzle_after, gamma_after = timemodel.rate_attempt(
+            user_before, puzzle_before, gamma_before, x, outcome
+        )
         passed = int(outcome is Outcome.PASS)
         conn.execute(
             "UPDATE users SET mu=?, sigma=?, attempts=attempts+1, passes=passes+? WHERE id=?",
@@ -118,19 +183,31 @@ def submit_attempt(
             "UPDATE positions SET mu=?, sigma=?, attempts=attempts+1, passes=passes+? WHERE id=?",
             (puzzle_after.mu, puzzle_after.sigma, passed, position_id),
         )
+        conn.execute(
+            "UPDATE model_params SET mu=?, sigma=?, n=n+1 WHERE name='gamma'",
+            (gamma_after.mu, gamma_after.sigma),
+        )
 
+    conn.execute("UPDATE issues SET used = 1 WHERE id = ?", (issue_id,))
     conn.execute(
         """INSERT INTO attempts (user_id, position_id, uci, loss, outcome, rated,
                user_mu_before, user_sigma_before, user_mu_after, user_sigma_after,
-               pos_mu_before, pos_sigma_before, pos_mu_after, pos_sigma_after)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               pos_mu_before, pos_sigma_before, pos_mu_after, pos_sigma_after,
+               time_limit, time_used, timed_out, time_weight,
+               gamma_mu_before, gamma_sigma_before, gamma_mu_after, gamma_sigma_after)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
-            user["id"], position_id, uci, move["loss"], outcome.value, int(rated),
+            user["id"], position_id, uci or "", move["loss"] if move else 100.0,
+            outcome.value, int(rated),
             user_before.mu, user_before.sigma, user_after.mu, user_after.sigma,
             puzzle_before.mu, puzzle_before.sigma, puzzle_after.mu, puzzle_after.sigma,
+            limit, time_used, int(timed_out), x,
+            gamma_before.mu, gamma_before.sigma, gamma_after.mu, gamma_after.sigma,
         ),
     )
     conn.commit()
     return AttemptResult(
-        outcome, cls.value, move["loss"], rated, user_before, user_after, puzzle_before, puzzle_after
+        outcome, cls, move["loss"] if move else None, rated, user_before, user_after,
+        puzzle_before, puzzle_after, timed_out, limit, time_used, scored_at,
+        gamma_before, gamma_after,
     )

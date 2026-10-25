@@ -72,10 +72,43 @@ CREATE TABLE IF NOT EXISTS attempts (
     user_mu_after   REAL, user_sigma_after  REAL,
     pos_mu_before   REAL, pos_sigma_before  REAL,
     pos_mu_after    REAL, pos_sigma_after   REAL,
+    time_limit      REAL,                   -- seconds on the clock (NULL = untimed)
+    time_used       REAL,
+    timed_out       INTEGER NOT NULL DEFAULT 0,
+    time_weight     REAL,                   -- x = log2(t / T_REF) used for scoring
+    gamma_mu_before REAL, gamma_sigma_before REAL,
+    gamma_mu_after  REAL, gamma_sigma_after  REAL,
     created_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS attempts_user ON attempts(user_id, position_id);
+
+-- A puzzle served to a user, with the clock it was served with.
+CREATE TABLE IF NOT EXISTS issues (
+    id          TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    position_id INTEGER NOT NULL REFERENCES positions(id),
+    time_limit  REAL NOT NULL,
+    issued_at   REAL NOT NULL,              -- unix seconds
+    used        INTEGER NOT NULL DEFAULT 0
+);
+
+-- Global model parameters with Gaussian beliefs (e.g. the time coefficient).
+CREATE TABLE IF NOT EXISTS model_params (
+    name  TEXT PRIMARY KEY,
+    mu    REAL NOT NULL,
+    sigma REAL NOT NULL,
+    n     INTEGER NOT NULL DEFAULT 0
+);
 """
+
+# Columns added after the first release, for databases created before them.
+MIGRATIONS = {
+    "attempts": [
+        "time_limit REAL", "time_used REAL", "timed_out INTEGER NOT NULL DEFAULT 0",
+        "time_weight REAL", "gamma_mu_before REAL", "gamma_sigma_before REAL",
+        "gamma_mu_after REAL", "gamma_sigma_after REAL",
+    ],
+}
 
 
 def connect(path: str | Path = DEFAULT_DB) -> sqlite3.Connection:
@@ -87,4 +120,9 @@ def connect(path: str | Path = DEFAULT_DB) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
+    for table, columns in MIGRATIONS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for col in columns:
+            if col.split()[0] not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
     return conn

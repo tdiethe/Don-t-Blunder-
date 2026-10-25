@@ -92,11 +92,49 @@ published numbers, and is easy to port to mobile later.
   sample one weighted by TrueSkill match quality.
 * Only your first attempt at a position is rated.
 
+### 4. Thinking time is part of the model
+
+Time pressure changes difficulty, so it's built into the TrueSkill model
+(`timemodel.py`) instead of fixing one clock for everybody:
+
+```
+user performance   = s_u + x·γ + noise,    x = log2(t / 15s)
+puzzle performance = d_q + noise
+```
+
+* Ratings are defined at the reference time of **15s**. γ is the skill gained per
+  *doubling* of thinking time. It is learned online from every attempt and
+  shown in the footer in rating points.
+* The clock time is known, so x is just a number. γ behaves like a
+  noise-free member of the user's team with weight x. The update is still the
+  exact two-team TrueSkill update (`trueskill.rate_two_teams`). At x = 0 it
+  reduces to plain 1v1 TrueSkill.
+* Each rated puzzle gets a **random clock**, log-uniform between 5s and 45s.
+  The variation is what makes γ learnable. Running out of time is a fail, and
+  so is a good move made after the clock ran out.
+* **Which time is scored:** a *pass* is scored at the time you actually used,
+  floored at 3s so lucky snap moves don't get huge credit. If you solved it in
+  4s, you would have solved it with 4s on the clock. *Partial credit and fails*
+  are scored at the full time available: you had it, and moving early doesn't
+  excuse a bad move.
+* Each puzzle is served with a server-side ticket recording its clock. The
+  client reports time used, but the server never accepts more than it saw
+  itself, plus 2s of grace for network latency.
+* Tests include a simulation that recovers a known γ from synthetic users and
+  puzzles. It comes out about 5–10% high, typical of online (one-pass) updates.
+
+Natural next steps: a per-user γ_u ("fast vs deep thinkers") and a per-puzzle
+γ_q (hanging-piece positions don't benefit from time; deep calculation does).
+Each is just another weighted team member. Choosing each puzzle's clock to
+target a pass probability (`timemodel.pass_probability`) and a rated storm
+mode would also fit, since ratings are now pinned to the 15s reference.
+
 ## Layout
 
 ```
 dontblunder/
-  trueskill.py   TrueSkill 1v1 with draws
+  trueskill.py   TrueSkill two-team update (weighted members) with draws
+  timemodel.py   thinking time in the model: γ per doubling of time, clocks
   grading.py     win% curve, move classification, outcome
   engine.py      Stockfish wrapper: evaluate every legal move
   ingest.py      PGN streaming → blunder candidates → verified puzzles
@@ -108,8 +146,9 @@ dontblunder/
 tests/
 ```
 
-API: `GET /api/puzzle/next`, `POST /api/puzzle/{id}/attempt {"uci": "e2e4"}`,
-`GET /api/me`, `GET /api/stats`. The legal-move list is sent with each puzzle,
+API: `GET /api/puzzle/next` (gives `ticket` and `time_limit`),
+`POST /api/puzzle/{id}/attempt {"ticket": …, "uci": "e2e4" | null, "time_used": 7.2}`,
+`GET /api/me`, `GET /api/stats`, `GET /api/model` (current γ). The legal-move list is sent with each puzzle,
 but the evaluations are only revealed after you've answered.
 
 ## Ideas / next steps
@@ -122,8 +161,6 @@ but the evaluations are only revealed after you've answered.
 * **"Was there a blunder?" mode.** Mix in positions where the played move was
   fine, so users can't assume danger every time. That's closer to what happens
   in a real game.
-* **Time pressure.** An optional clock per puzzle, maybe with TrueSkill scored
-  separately per time control.
 * **Outcome-based pass criterion.** As an alternative to a fixed win% band, pass
   any move that keeps the same game-theoretic class (winning stays winning,
   drawn stays drawn). That's especially useful in endgames with tablebases.

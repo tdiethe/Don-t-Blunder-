@@ -1,0 +1,87 @@
+"""Thinking time as part of the TrueSkill model.
+
+The user's performance on a puzzle is
+
+    s_u + x * gamma + noise,    x = log2(t / T_REF)
+
+so ratings are defined at the reference time T_REF, and ``gamma`` is the
+skill gained per *doubling* of thinking time. Because ``t`` is known, ``x`` is
+just a number and ``gamma`` acts as a noise-free member of the user's team with
+weight ``x``. That keeps the exact two-team TrueSkill update, and gamma is learned
+online from every timed attempt.
+
+Which time is used for ``t``:
+
+* pass: the time actually used (floored at PASS_TIME_FLOOR). If you solved it in
+  4s you would have solved it with 4s on the clock, so a fast solve is stronger
+  evidence than a slow one.
+* partial / fail / timeout: the full time available. You had all of it, and
+  moving early doesn't excuse a bad move.
+
+Learning gamma needs varied clocks, so rated puzzles get a log-uniform random
+time limit centred (in log space) on T_REF.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+
+from . import trueskill
+from .grading import Outcome
+from .trueskill import Rating, rate_two_teams, with_dynamics
+
+T_REF = 15.0
+T_MIN = 5.0
+T_MAX = 45.0
+# Guards against lucky instant guesses getting huge credit: in "don't blunder"
+# positions many moves pass, so a snap move can pass by accident.
+PASS_TIME_FLOOR = 3.0
+# Network/render slack allowed when checking the client's clock server-side.
+GRACE_SECONDS = 2.0
+
+# Prior: doubling your time is worth ~half a BETA (~100 Elo), quite uncertain.
+GAMMA_PRIOR = Rating(trueskill.BETA / 2.0, trueskill.BETA / 2.0)
+# gamma is updated on every attempt, so give it a little drift to stop it freezing.
+GAMMA_TAU = 0.002
+
+
+def time_weight(seconds: float) -> float:
+    return math.log2(seconds / T_REF)
+
+
+def sample_time_limit(rng: random.Random | None = None) -> int:
+    rng = rng or random.Random()
+    return round(math.exp(rng.uniform(math.log(T_MIN), math.log(T_MAX))))
+
+
+def scoring_time(outcome: Outcome, time_limit: float, time_used: float) -> float:
+    if outcome is Outcome.PASS:
+        return max(min(time_used, time_limit), PASS_TIME_FLOOR)
+    return time_limit
+
+
+def rate_attempt(
+    user: Rating, puzzle: Rating, gamma: Rating, x: float, outcome: Outcome
+) -> tuple[Rating, Rating, Rating]:
+    """Update (user, puzzle, gamma) after an attempt scored at time weight ``x``."""
+    u = with_dynamics(user, trueskill.TAU)
+    p = with_dynamics(puzzle, trueskill.TAU)
+    g = with_dynamics(gamma, GAMMA_TAU)
+    user_team = [(u, 1.0), (g, x)]
+    if outcome is Outcome.PASS:
+        (u2, g2), (p2,) = rate_two_teams(user_team, [(p, 1.0)])
+    elif outcome is Outcome.FAIL:
+        (p2,), (u2, g2) = rate_two_teams([(p, 1.0)], user_team)
+    else:
+        (u2, g2), (p2,) = rate_two_teams(user_team, [(p, 1.0)], drawn=True)
+    return u2, p2, g2
+
+
+def pass_probability(user: Rating, puzzle: Rating, gamma: Rating, seconds: float) -> float:
+    """Predicted chance the user passes (excluding partial credit) with ``seconds``."""
+    x = time_weight(seconds)
+    c2 = (2 * trueskill.BETA**2 + user.sigma**2 + puzzle.sigma**2 + x * x * gamma.sigma**2)
+    c = math.sqrt(c2)
+    eps = trueskill.draw_margin()
+    return trueskill._cdf((user.mu + x * gamma.mu - puzzle.mu - eps) / c)
