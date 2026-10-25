@@ -5,12 +5,13 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import random
 import sys
 from pathlib import Path
 
 from . import db
-from .ingest import IngestOptions, ingest_games, iter_game_texts, iter_games, open_text
+from .ingest import IngestOptions, ingest_texts, iter_game_texts, open_text
 
 POSITION_FIELDS = (
     "epd fen blunder_uci blunder_san blunder_loss best_win n_legal n_ok source game_url ply "
@@ -22,27 +23,29 @@ MOVE_FIELDS = "uci san cp mate win loss".split()
 def _opts(args, source: str) -> IngestOptions:
     return IngestOptions(
         scan_depth=args.scan_depth, depth=args.depth, min_elo=args.min_elo,
-        max_elo=args.max_elo, min_clock=args.min_clock,
+        max_elo=args.max_elo, min_clock=args.min_clock, min_base_time=args.min_base_time,
         require_evals=getattr(args, "require_evals", False), source=source,
     )
 
 
-def _run(conn, texts, args, source: str) -> None:
-    from .engine import Engine
-
-    opts = _opts(args, source)
-    with Engine(threads=args.threads, hash_mb=args.hash) as engine:
-        n = ingest_games(conn, iter_games(texts, opts.require_evals), engine, opts, args.limit)
+def _run(conn, texts, args, source: str, checkpoint: str | None = None) -> None:
+    stats = ingest_texts(
+        conn, texts, _opts(args, source), workers=args.workers, threads=args.threads,
+        hash_mb=args.hash, limit=args.limit, checkpoint=checkpoint,
+        progress_every=args.progress_every,
+    )
     total = conn.execute("SELECT COUNT(*) AS n FROM positions").fetchone()["n"]
-    print(f"added {n} puzzles ({total} in database)")
+    print(f"added {stats.added} puzzles from {stats.games_analysed} analysed games "
+          f"({total} in database)")
 
 
 def cmd_ingest(args) -> None:
     conn = db.connect(args.db)
     for path in args.files:
         print(f"ingesting {path}")
+        key = None if args.no_resume else str(Path(path).resolve())
         with open_text(path) as fh:
-            _run(conn, iter_game_texts(fh), args, args.source)
+            _run(conn, iter_game_texts(fh), args, args.source, checkpoint=key)
 
 
 def cmd_lichess(args) -> None:
@@ -138,8 +141,13 @@ def main(argv: list[str] | None = None) -> None:
     def engine_args(sp):
         sp.add_argument("--depth", type=int, default=16, help="depth for every-move analysis")
         sp.add_argument("--scan-depth", type=int, default=10, help="depth for games without %%eval")
-        sp.add_argument("--threads", type=int, default=2)
-        sp.add_argument("--hash", type=int, default=256, help="engine hash (MB)")
+        sp.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1),
+                        help="parallel Stockfish processes (default: CPUs - 1)")
+        sp.add_argument("--threads", type=int, default=1, help="threads per Stockfish process")
+        sp.add_argument("--hash", type=int, default=64, help="hash per Stockfish process (MB)")
+        sp.add_argument("--min-base-time", type=int,
+                        help="skip games with a base time under N seconds (180 drops bullet)")
+        sp.add_argument("--progress-every", type=float, default=30.0, help="seconds between progress lines")
         sp.add_argument("--min-elo", type=int)
         sp.add_argument("--max-elo", type=int)
         sp.add_argument("--min-clock", type=float, help="skip blunders made with < N seconds left")
@@ -150,6 +158,8 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("--source", default="pgn", help="label, e.g. lichess or chesscom")
     sp.add_argument("--require-evals", action="store_true",
                     help="only games with [%%eval] comments (fast; for lichess dumps)")
+    sp.add_argument("--no-resume", action="store_true",
+                    help="ignore saved progress and don't record any (resuming is on by default)")
     engine_args(sp)
     sp.set_defaults(func=cmd_ingest)
 
@@ -186,7 +196,10 @@ def main(argv: list[str] | None = None) -> None:
     sp.set_defaults(func=cmd_serve)
 
     args = p.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except KeyboardInterrupt:
+        sys.exit(130)
 
 
 if __name__ == "__main__":

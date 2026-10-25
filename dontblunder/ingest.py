@@ -8,6 +8,10 @@ Pipeline per game:
 2. Flag moves whose win% drop (for the mover) crosses the blunder threshold.
 3. Re-analyse each flagged position deeply, evaluating *every* legal move,
    and keep it only if the played move is still a blunder at that depth.
+
+``ingest_texts`` runs this over a stream of PGN games with a pool of worker
+processes (one Stockfish each), storing results in game order so that a
+checkpoint in ``ingest_runs`` lets an interrupted run resume where it stopped.
 """
 
 from __future__ import annotations
@@ -15,7 +19,11 @@ from __future__ import annotations
 import bz2
 import gzip
 import io
+import multiprocessing
 import re
+import time
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Iterator, TextIO
@@ -45,6 +53,7 @@ class IngestOptions:
     min_elo: int | None = None
     max_elo: int | None = None
     min_clock: float | None = None  # skip time-scramble blunders (seconds)
+    min_base_time: int | None = None  # skip faster time controls, e.g. 180 drops bullet
     require_evals: bool = False  # skip games without %eval (fast lichess DB mode)
     max_per_game: int = 3
     thresholds: Thresholds = DEFAULT_THRESHOLDS
@@ -94,6 +103,30 @@ def iter_game_texts(fh: TextIO) -> Iterator[str]:
         buf.append(line)
     if buf and "".join(buf).strip():
         yield "".join(buf)
+
+
+def _header(text: str, key: str) -> str | None:
+    m = re.search(rf'^\[{key} "([^"]*)"\]', text, re.MULTILINE)
+    return m.group(1) if m else None
+
+
+def prefilter(text: str, opts: IngestOptions) -> bool:
+    """Cheap checks on raw PGN text, before paying to parse the game."""
+    if opts.require_evals and "%eval" not in text:
+        return False
+    if (_header(text, "Variant") or "Standard").lower() not in ("standard", "from position"):
+        return False
+    if opts.min_base_time is not None:
+        base = (_header(text, "TimeControl") or "").split("+")[0]
+        if not base.isdigit() or int(base) < opts.min_base_time:
+            return False  # also drops correspondence ("-") and unknown
+    if opts.min_elo is not None or opts.max_elo is not None:
+        elos = [int(e) for e in (_header(text, "WhiteElo"), _header(text, "BlackElo"))
+                if e and e.isdigit()]
+        if not any((opts.min_elo is None or e >= opts.min_elo) and
+                   (opts.max_elo is None or e <= opts.max_elo) for e in elos):
+            return False
+    return True
 
 
 def iter_games(texts: Iterable[str], require_evals: bool = False) -> Iterator[chess.pgn.Game]:
@@ -246,3 +279,170 @@ def ingest_games(
             break
     conn.commit()
     return added
+
+
+# ---------------------------------------------------------------------------
+# Parallel, resumable ingestion
+
+_worker: dict = {}
+
+
+def _init_worker(opts: IngestOptions, engine_path: str | None, threads: int, hash_mb: int) -> None:
+    import signal
+    import threading
+
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # the parent handles Ctrl-C
+    engine = Engine(engine_path, threads=threads, hash_mb=hash_mb, own_process_group=True)
+    _worker.update(engine=engine, opts=opts)
+    # A worker process waits for its non-daemon threads (python-chess runs one
+    # per engine) *before* normal exit hooks run, so close the engine from the
+    # hook that runs first; concurrent.futures uses the same one.
+    threading._register_atexit(engine.close)
+
+
+def _analyse_text(text: str) -> list[tuple[dict, list[MoveEval]]]:
+    """Worker: parse one game, find candidates, evaluate every move of each."""
+    engine, opts = _worker["engine"], _worker["opts"]
+    game = chess.pgn.read_game(io.StringIO(text))
+    if game is None or game.errors:
+        return []
+    out = []
+    for cand in find_candidates(game, opts, engine):
+        moves = engine.evaluate_all_moves(cand.board, opts.depth)
+        out.append(({
+            "fen": cand.board.fen(), "move": cand.move.uci(), "ply": cand.ply,
+            "mover_elo": cand.mover_elo, "clock": cand.clock, "drop": cand.drop,
+            "headers": dict(cand.headers),
+        }, moves))
+    return out
+
+
+def _candidate(d: dict) -> Candidate:
+    return Candidate(chess.Board(d["fen"]), chess.Move.from_uci(d["move"]), d["ply"],
+                     d["mover_elo"], d["clock"], d["headers"], d["drop"])
+
+
+@dataclass
+class IngestStats:
+    games_read: int = 0
+    games_analysed: int = 0
+    candidates: int = 0
+    added: int = 0
+
+
+def ingest_texts(
+    conn: Connection,
+    texts: Iterable[str],
+    opts: IngestOptions,
+    *,
+    workers: int = 1,
+    threads: int = 1,
+    hash_mb: int = 64,
+    engine_path: str | None = None,
+    limit: int | None = None,
+    checkpoint: str | None = None,
+    progress_every: float = 30.0,
+    log=print,
+) -> IngestStats:
+    """Mine PGN game texts with ``workers`` Stockfish processes.
+
+    With ``checkpoint`` (e.g. the input file's path), progress is recorded in
+    ``ingest_runs`` in the same transaction as the puzzles, and a later call with
+    the same key skips the games already processed.
+    """
+    stats = IngestStats()
+    skip = 0
+    if checkpoint:
+        row = conn.execute("SELECT * FROM ingest_runs WHERE source_file = ?", (checkpoint,)).fetchone()
+        if row and row["finished"]:
+            log(f"{checkpoint}: already fully ingested ({row['puzzles_added']} puzzles); skipping")
+            return stats
+        if row:
+            skip = row["games_seen"]
+            log(f"{checkpoint}: resuming after {skip} games ({row['puzzles_added']} puzzles so far)")
+        else:
+            conn.execute("INSERT INTO ingest_runs (source_file) VALUES (?)", (checkpoint,))
+            conn.commit()
+
+    def save_checkpoint(games_seen: int, finished: bool = False) -> None:
+        if checkpoint:
+            conn.execute(
+                """UPDATE ingest_runs SET games_seen = ?, puzzles_added = puzzles_added + ?,
+                       finished = ?, updated_at = CURRENT_TIMESTAMP WHERE source_file = ?""",
+                (games_seen, pending_added[0], int(finished), checkpoint),
+            )
+            pending_added[0] = 0
+        conn.commit()
+
+    pending_added = [0]  # puzzles added since the last checkpoint write
+    started = last_log = time.monotonic()
+
+    def maybe_log(force: bool = False) -> None:
+        nonlocal last_log
+        now = time.monotonic()
+        if not force and now - last_log < progress_every:
+            return
+        last_log = now
+        elapsed = max(now - started, 1e-9)
+        eta = ""
+        if limit and stats.added:
+            eta = f", ETA {(limit - stats.added) / (stats.added / elapsed) / 60:.0f} min to {limit}"
+        log(f"  {skip + stats.games_read} games read ({stats.games_read / elapsed:.0f}/s), "
+            f"{stats.games_analysed} analysed, {stats.candidates} candidates, "
+            f"{stats.added} puzzles ({stats.added / elapsed * 60:.1f}/min){eta}")
+
+    window: deque = deque()
+    reached_limit = False
+
+    def handle_oldest() -> None:
+        nonlocal reached_limit
+        idx, fut = window.popleft()
+        for cand_dict, moves in fut.result():
+            stats.candidates += 1
+            if store_position(conn, _candidate(cand_dict), moves, opts) is not None:
+                stats.added += 1
+                pending_added[0] += 1
+                reached_limit = limit is not None and stats.added >= limit
+        stats.games_analysed += 1
+        save_checkpoint(idx + 1)  # every game up to idx is now done
+        maybe_log()
+
+    max_inflight = max(4, workers * 4)
+    # "spawn": forked workers would inherit the open database connection.
+    executor = ProcessPoolExecutor(
+        max_workers=workers, initializer=_init_worker,
+        initargs=(opts, engine_path, threads, hash_mb),
+        mp_context=multiprocessing.get_context("spawn"),
+    )
+    finished = interrupted = False
+    try:
+        for idx, text in enumerate(texts):
+            if idx < skip:
+                if idx and idx % 1_000_000 == 0:
+                    log(f"  skipping already-ingested games: {idx}/{skip}")
+                continue
+            stats.games_read += 1
+            if prefilter(text, opts):
+                window.append((idx, executor.submit(_analyse_text, text)))
+                while len(window) >= max_inflight:
+                    handle_oldest()
+            if reached_limit:
+                break
+            if not window and stats.games_read % 10_000 == 0:
+                save_checkpoint(idx + 1)
+            maybe_log()
+        else:
+            finished = True
+        while window and not reached_limit:
+            handle_oldest()
+        if finished and not window:
+            save_checkpoint(skip + stats.games_read, finished=True)
+    except KeyboardInterrupt:
+        interrupted = True
+        log("interrupted: progress is saved; run the same command again to resume")
+        raise
+    finally:
+        executor.shutdown(wait=not interrupted, cancel_futures=True)
+        conn.commit()
+        maybe_log(force=True)
+    return stats

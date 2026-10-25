@@ -19,12 +19,16 @@ python -m dontblunder load-json data/demo_puzzles.json
 # Option B: build puzzles from real games (needs Stockfish on PATH or $STOCKFISH_PATH)
 python -m dontblunder lichess <username> --max 300
 python -m dontblunder chesscom <username> --months 2
-python -m dontblunder ingest lichess_db_standard_rated_2024-01.pgn.zst \
-    --source lichess --require-evals --limit 5000
+python -m dontblunder ingest lichess_db_standard_rated_2025-09.pgn.zst \
+    --source lichess --require-evals --min-base-time 180 --min-clock 10 --limit 20000
 
 python -m dontblunder serve        # http://127.0.0.1:8000
-pytest
+pytest                             # TEST_DATABASE_URL=postgresql://... also tests Postgres
 ```
+
+By default everything uses a local SQLite file. Set `DATABASE_URL` (or pass
+`--db`) to a `postgres://` URL to use Postgres instead, as on Vercel: see
+[docs/deploy-vercel.md](docs/deploy-vercel.md).
 
 The bundled `data/demo_puzzles.json` comes from weak Stockfish self-play
 (`python -m dontblunder demo`). It's only there so you can try the app without
@@ -49,8 +53,19 @@ downloading anything. Real puzzles should come from human games.
 
 Positions are de-duplicated by FEN (without move counters). Common
 opening-trap blunders get an `occurrences` count instead of a duplicate row.
-Optional filters: `--min-elo/--max-elo`, and `--min-clock` to skip
-blunders made in time scrambles (uses `%clk`).
+Optional filters: `--min-elo/--max-elo`, `--min-base-time` (e.g. 180 drops
+bullet), and `--min-clock` to skip blunders made in time scrambles (uses `%clk`).
+The header filters run on the raw text before a game is parsed.
+
+**Running it on a full monthly dump.** `ingest` runs `--workers` Stockfish
+processes in parallel (default: CPUs − 1, one thread each), streaming the
+compressed file without loading it into memory. Puzzles are stored in game
+order, together with a checkpoint in `ingest_runs`. If a run is interrupted
+(Ctrl-C, a crash, a reboot), the same command resumes after the last stored
+game without double-counting, and a finished file is skipped. Progress lines
+show games/s, puzzles/min and an ETA for `--limit`. As a rough guide, 4 workers
+at depth 12 produced about 80 puzzles a minute on this sandbox's synthetic
+games. Real throughput depends on `--depth` and the number of legal moves.
 
 ### 2. What counts as "correct"
 
