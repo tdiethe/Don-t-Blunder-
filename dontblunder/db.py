@@ -142,6 +142,25 @@ CREATE TABLE IF NOT EXISTS model_params (
     n     INTEGER NOT NULL DEFAULT 0
 );
 
+-- Sign-in identities (lichess / google / chesscom account → our user).
+CREATE TABLE IF NOT EXISTS identities (
+    provider   TEXT NOT NULL,
+    subject    TEXT NOT NULL,               -- the provider's stable user id
+    user_id    TEXT NOT NULL REFERENCES users(id),
+    username   TEXT,
+    rating     INTEGER,                     -- e.g. lichess rapid rating at sign-in
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS identities_user ON identities(user_id);
+
+-- Browser sessions (the cookie holds the random token; deleting the row signs out).
+CREATE TABLE IF NOT EXISTS sessions (
+    token      TEXT PRIMARY KEY,
+    user_id    TEXT NOT NULL REFERENCES users(id),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Progress of long ingestion runs, so they can resume.
 CREATE TABLE IF NOT EXISTS ingest_runs (
     source_file   TEXT PRIMARY KEY,
@@ -153,7 +172,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 """
 
 TABLES = ["positions", "position_moves", "users", "attempts", "issues", "model_params",
-          "ingest_runs"]
+          "ingest_runs", "identities", "sessions"]
 
 # Postgres advisory-lock key for one-off setup (schema, demo seeding), so app
 # instances cold-starting together don't run DDL concurrently and deadlock.

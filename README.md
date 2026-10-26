@@ -33,6 +33,10 @@ with real puzzles from a browser, run the **Mine lichess puzzles** GitHub
 Action: see [docs/mine-puzzles.md](docs/mine-puzzles.md). `ingest` also accepts
 URLs, streaming e.g. a lichess monthly dump without saving it to disk.
 
+The site has an entry page at `/` and the trainer at `/play`. Players can play as
+guests or sign in with Lichess (always on), Google or Chess.com (on when
+configured): see [docs/sign-in.md](docs/sign-in.md).
+
 The bundled `dontblunder/demo_puzzles.json` comes from weak Stockfish self-play
 (`python -m dontblunder demo`). It's only there so you can try the app without
 downloading anything. Real puzzles should come from human games.

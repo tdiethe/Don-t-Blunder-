@@ -48,7 +48,7 @@ from .grading import (
 @dataclass
 class IngestOptions:
     scan_depth: int = 10  # quick pass for games without %eval
-    depth: int = 16  # full every-move analysis of candidates
+    depth: int = 12  # every-move analysis of candidates (matches depth 16 on ~99% of moves)
     min_win_before: float = 25.0
     min_elo: int | None = None
     max_elo: int | None = None
@@ -110,14 +110,27 @@ def open_text(path: str | Path) -> TextIO:
 _EVENT = re.compile(r"^\[Event ")
 
 
-def iter_game_texts(fh: TextIO) -> Iterator[str]:
+def iter_game_texts(fh: TextIO, skip: int = 0) -> Iterator[str]:
     """Split a PGN stream into per-game text chunks without parsing them.
 
     Cheap pre-filtering on the raw text (e.g. "has %eval?") matters when
-    streaming a lichess monthly dump with ~100M games.
+    streaming a lichess monthly dump with ~100M games. ``skip`` games are
+    passed over by counting ``[Event`` headers only, which is much faster than
+    building their text (used when resuming deep into a file).
     """
+    lines = iter(fh)
     buf: list[str] = []
-    for line in fh:
+    if skip:
+        seen = 0
+        for line in lines:
+            if line.startswith("[Event "):
+                seen += 1
+                if seen > skip:
+                    buf.append(line)
+                    break
+        else:
+            return
+    for line in lines:
         if _EVENT.match(line) and buf and any(l.strip() and not l.startswith("[") for l in buf):
             yield "".join(buf)
             buf = []
@@ -349,6 +362,8 @@ class IngestStats:
     games_analysed: int = 0
     candidates: int = 0
     added: int = 0
+    finished: bool = False  # every game in the input was handled
+    out_of_time: bool = False  # stopped at the deadline
 
 
 def ingest_texts(
@@ -362,6 +377,9 @@ def ingest_texts(
     engine_path: str | None = None,
     limit: int | None = None,
     checkpoint: str | None = None,
+    start_index: int = 0,
+    deadline: float | None = None,
+    commit_every: float = 2.0,
     progress_every: float = 30.0,
     log=print,
 ) -> IngestStats:
@@ -369,7 +387,12 @@ def ingest_texts(
 
     With ``checkpoint`` (e.g. the input file's path), progress is recorded in
     ``ingest_runs`` in the same transaction as the puzzles, and a later call with
-    the same key skips the games already processed.
+    the same key skips the games already processed. If the caller has already
+    skipped them (``iter_game_texts(fh, skip=n)``), pass ``start_index=n``.
+
+    Work is committed in batches every ``commit_every`` seconds (one round trip
+    per batch matters for a remote database). With ``deadline`` (a
+    ``time.monotonic()`` value) no new games are started after it.
     """
     stats = IngestStats()
     skip = 0
@@ -385,18 +408,26 @@ def ingest_texts(
             conn.execute("INSERT INTO ingest_runs (source_file) VALUES (?)", (checkpoint,))
             conn.commit()
 
-    def save_checkpoint(games_seen: int, finished: bool = False) -> None:
+    pending_added = 0  # puzzles stored since the last commit
+    done_upto = skip  # every game before this index is fully handled
+    started = last_log = last_commit = time.monotonic()
+
+    def commit(finished: bool = False) -> None:
+        """Commit stored puzzles together with the matching checkpoint."""
+        nonlocal pending_added, last_commit
         if checkpoint:
             conn.execute(
                 """UPDATE ingest_runs SET games_seen = ?, puzzles_added = puzzles_added + ?,
                        finished = ?, updated_at = CURRENT_TIMESTAMP WHERE source_file = ?""",
-                (games_seen, pending_added[0], int(finished), checkpoint),
+                (done_upto, pending_added, int(finished), checkpoint),
             )
-            pending_added[0] = 0
         conn.commit()
+        pending_added = 0
+        last_commit = time.monotonic()
 
-    pending_added = [0]  # puzzles added since the last checkpoint write
-    started = last_log = time.monotonic()
+    def maybe_commit() -> None:
+        if time.monotonic() - last_commit >= commit_every:
+            commit()
 
     def maybe_log(force: bool = False) -> None:
         nonlocal last_log
@@ -416,16 +447,17 @@ def ingest_texts(
     reached_limit = False
 
     def handle_oldest() -> None:
-        nonlocal reached_limit
+        nonlocal reached_limit, done_upto, pending_added
         idx, fut = window.popleft()
         for cand_dict, moves in fut.result():
             stats.candidates += 1
             if store_position(conn, _candidate(cand_dict), moves, opts) is not None:
                 stats.added += 1
-                pending_added[0] += 1
+                pending_added += 1
                 reached_limit = limit is not None and stats.added >= limit
         stats.games_analysed += 1
-        save_checkpoint(idx + 1)  # every game up to idx is now done
+        done_upto = idx + 1  # every game up to idx is now done
+        maybe_commit()
         maybe_log()
 
     max_inflight = max(4, workers * 4)
@@ -435,35 +467,44 @@ def ingest_texts(
         initargs=(opts, engine_path, threads, hash_mb),
         mp_context=multiprocessing.get_context("spawn"),
     )
-    finished = interrupted = False
+    interrupted = False
     try:
-        for idx, text in enumerate(texts):
+        for idx, text in enumerate(texts, start=start_index):
             if idx < skip:
                 if idx and idx % 1_000_000 == 0:
                     log(f"  skipping already-ingested games: {idx}/{skip}")
                 continue
+            if deadline is not None and time.monotonic() >= deadline:
+                stats.out_of_time = True
+                break
             stats.games_read += 1
             if prefilter(text, opts):
                 window.append((idx, executor.submit(_analyse_text, text)))
                 while len(window) >= max_inflight:
                     handle_oldest()
+            elif not window:
+                done_upto = idx + 1
+                maybe_commit()
             if reached_limit:
                 break
-            if not window and stats.games_read % 10_000 == 0:
-                save_checkpoint(idx + 1)
             maybe_log()
         else:
-            finished = True
+            stats.finished = True
         while window and not reached_limit:
             handle_oldest()
-        if finished and not window:
-            save_checkpoint(skip + stats.games_read, finished=True)
-    except KeyboardInterrupt:
-        interrupted = True
-        log("interrupted: progress is saved; run the same command again to resume")
+        stats.finished = stats.finished and not window  # every game handled
+        if stats.finished:
+            done_upto = skip + stats.games_read
+        commit(finished=stats.finished)
+    except BaseException as e:
+        # Drop the uncommitted tail (at most ``commit_every`` seconds of work),
+        # so the saved checkpoint always matches the saved puzzles.
+        conn.rollback()
+        interrupted = isinstance(e, KeyboardInterrupt)
+        if interrupted:
+            log("interrupted: progress is saved; run the same command again to resume")
         raise
     finally:
         executor.shutdown(wait=not interrupted, cancel_futures=True)
-        conn.commit()
         maybe_log(force=True)
     return stats

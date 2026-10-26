@@ -1,60 +1,71 @@
-# Mining real puzzles with GitHub Actions
+# Mining real puzzles in the background
 
-The **Mine lichess puzzles** workflow turns real lichess games into puzzles
-and writes them straight into the app's database. You can do all of this from a
-browser, including on a phone or tablet.
+The **Mine lichess puzzles** GitHub Action turns real lichess games into
+puzzles, a little at a time, and writes them straight into the app's database.
+The app keeps working the whole time. New puzzles are playable as soon as
+they're committed (every couple of seconds), with no redeploy.
 
-It streams one month of the [lichess open database](https://database.lichess.org/)
-(public domain, CC0). It keeps games that lichess has already analysed and that
-aren't bullet, finds moves that threw away at least 30% win chance, and checks
-each one with Stockfish, evaluating every legal move. Only the first part of the
-month's file is read, until `limit` puzzles have been added.
+**How it runs:** **daily at 04:17 UTC** for about 25 minutes, and on demand
+from the Actions tab. Each run continues where the previous one stopped:
+
+- It works through the newest published month of the
+  [lichess open database](https://database.lichess.org/) (public domain, CC0),
+  streaming it without downloading the whole file.
+- It keeps games lichess has already analysed (`%eval`), skipping bullet and
+  time-scramble blunders.
+- It finds moves that threw away at least 30% win chance.
+- It checks each one with Stockfish, evaluating every legal move at depth 12.
+  Depth 12 gives the same pass/partial/fail as depth 16 for 98.7% of moves in
+  testing, with no pass↔fail flips, and is about 16× faster.
+- When a month is finished, it moves on to the previous one.
+
+The demo puzzles are removed automatically once there are 100+ real ones.
+
+**Cost:** the repo is private, so Actions minutes count against your allowance
+(2,000 min/month on GitHub's free plan). A daily ~30-minute run uses about
+900 min/month. To mine more, run it manually with a bigger time budget, mine
+from your own machine (below), or make the repo public: public repos get free
+Actions minutes.
 
 ## One-time setup: give the workflow the database
 
-1. Copy the database connection string. In Vercel: the project →
-   **Storage** → your Neon database → the **.env.local** tab →
-   **Show secret**, then copy the value of `DATABASE_URL`. It starts with
-   `postgresql://`.
-2. In GitHub: the repo → **Settings → Secrets and variables → Actions → New
-   repository secret**. Name it `DATABASE_URL` and paste the value.
+Vercel hides the values of integration-managed variables, so take the
+connection string from Neon:
 
-The secret is only visible to workflow runs. It never appears in logs.
+1. Vercel → your project → **Storage** → your database → **Open in Neon**.
+2. In the Neon console, click **Connect**, turn on **Show password**, and copy
+   the `postgresql://…` connection string. Pooled (`-pooler` in the host) or
+   direct both work.
+   * If Neon won't show the password, create a separate role instead: **Roles →
+     New role** (e.g. `miner`). It shows the password once. Grant it access in
+     the **SQL Editor**:
+     `GRANT ALL ON ALL TABLES IN SCHEMA public TO miner; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO miner;`
+     Then pick that role in **Connect**. Don't reset the main role's password:
+     that would break the live site until Vercel's copy is updated.
+3. GitHub → repo → **Settings → Secrets and variables → Actions → New
+   repository secret** named `DATABASE_URL`, with that value. Only workflow runs
+   can read it, and it never appears in logs.
 
-## Running it
+## Running it on demand
 
 GitHub → **Actions** → **Mine lichess puzzles** → **Run workflow**:
 
 | input | default | meaning |
 |---|---|---|
-| month | 2026-09 | Which monthly file to mine (`YYYY-MM`) |
-| limit | 1000 | Stop after adding this many puzzles |
-| depth | 16 | Stockfish depth when evaluating every move. Higher is more accurate and slower |
-| min_base_time | 180 | Skip faster games (180 s drops bullet) |
+| minutes | 25 | Time budget. Each run stops starting new games after this |
+| depth | 12 | Stockfish depth for every-move analysis |
+| months | (newest unfinished) | e.g. `2026-09 2026-08` to mine specific months |
 | remove_demo | ✓ | Delete the 50 synthetic demo puzzles once 100+ real ones exist |
 
-The run's summary page shows the puzzle counts at the end. New puzzles show up
-in the app straight away, with no redeploy needed.
+The run's summary page shows puzzle counts. The log prints a progress line
+every minute (games/s, puzzles/min).
 
-**Speed:** a GitHub runner has 2–4 CPUs. Start with a small limit (e.g. 200)
-to see how many puzzles per minute you get. The log prints a progress line
-every minute.
+## From your own machine
 
-**Long runs and resuming:** GitHub stops a job after 6 hours. Everything mined
-before that is already saved. Running the workflow again with the **same
-month** carries on after the last processed game, without duplicates. Once the
-whole month has been processed, a new run for it does nothing, so pick a
-different month.
-
-## From your own machine instead
-
-The same thing works locally, and is faster on a big machine:
+Faster on a big machine, and it uses the same checkpoints as the scheduled runs:
 
 ```bash
 export DATABASE_URL='postgresql://…'   # same value as the secret
-python -m dontblunder ingest \
-  https://database.lichess.org/standard/lichess_db_standard_rated_2026-09.pgn.zst \
-  --source lichess --require-evals --min-base-time 180 --min-clock 10 --limit 20000
+python -m dontblunder mine-lichess --minutes 120
 python -m dontblunder stats
-python -m dontblunder delete-source demo --yes
 ```

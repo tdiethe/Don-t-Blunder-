@@ -12,7 +12,8 @@ needs_stockfish = pytest.mark.skipif(not HAS_STOCKFISH, reason="stockfish not in
 # (pointing it at a PgBouncer in transaction mode mimics Neon's pooled endpoint).
 # The tables in that database are dropped before each test.
 PG_URL = os.environ.get("TEST_DATABASE_URL")
-TABLES = "attempts, issues, position_moves, positions, users, model_params, ingest_runs"
+TABLES = ("attempts, issues, position_moves, positions, sessions, identities, users, "
+          "model_params, ingest_runs")
 
 
 @pytest.fixture(params=["sqlite", "postgres"])
@@ -24,5 +25,11 @@ def db_target(request, tmp_path):
     import psycopg
 
     with psycopg.connect(PG_URL, autocommit=True) as conn:
+        # Earlier tests may leave connections idle in a transaction, holding locks
+        # that would block the DROP: end them, and fail fast rather than hang.
+        conn.execute("""SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+                        WHERE datname = current_database() AND pid <> pg_backend_pid()
+                          AND usename = current_user""")
+        conn.execute("SET lock_timeout = '10s'")
         conn.execute(f"DROP TABLE IF EXISTS {TABLES} CASCADE")
     return PG_URL

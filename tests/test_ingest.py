@@ -219,4 +219,4 @@ def test_delete_source_removes_puzzles_and_their_attempts(db_target):
     rows = conn.execute("SELECT source FROM positions").fetchall()
     assert [r["source"] for r in rows] == ["lichess"]
     assert conn.execute("SELECT COUNT(*) AS n FROM attempts").fetchone()["n"] == 1
-    assert client.get("/api/me").json()["attempts"] == 4  # ratings history is kept
+    assert client.get("/api/me").json()["user"]["attempts"] == 4  # ratings history is kept
