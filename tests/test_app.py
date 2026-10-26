@@ -153,3 +153,29 @@ def test_prefixed_database_env_vars(monkeypatch):
     assert db.postgres_url_from_env() == "postgres://u:p@pooled/db"
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@main/db")
     assert db.postgres_url_from_env() == "postgresql://u:p@main/db"
+
+
+def test_concurrent_cold_starts_share_one_setup(db_target, monkeypatch):
+    """Serverless cold start: several instances initialise one database at once.
+
+    Before setup was serialised this deadlocked on Postgres (concurrent DDL).
+    """
+    if not db.is_postgres(db_target):
+        pytest.skip("the race is specific to Postgres")
+    import threading
+
+    monkeypatch.setenv("SEED_DEMO", "1")
+    statuses, errors = [], []
+
+    def instance():
+        try:
+            c = TestClient(create_app(db_target))
+            statuses.extend(c.get(p).status_code for p in ("/api/puzzle/next", "/api/health"))
+        except Exception as e:  # pragma: no cover - reported below
+            errors.append(e)
+
+    threads = [threading.Thread(target=instance) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errors and statuses == [200] * 16
+    assert TestClient(create_app(db_target)).get("/api/stats").json()["positions"] == 50
