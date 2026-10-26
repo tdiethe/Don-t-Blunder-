@@ -40,8 +40,12 @@ machine or a VM, writing into the same Postgres database.
 4. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
-Without `DATABASE_URL` the app refuses to start on Vercel, with a message
-saying so, rather than silently writing to a throwaway SQLite file.
+**Checking a deployment:** open `/api/health`, e.g.
+`https://don-t-blunder.vercel.app/api/health`. It reports whether a database
+is configured and reachable, how many puzzles it has, and whether `SEED_DEMO`
+is on. It never shows the database URL. Without a database the site still loads
+but explains what's missing, rather than using a throwaway SQLite file. Database
+variables with a prefix (e.g. `STORAGE_DATABASE_URL`) are picked up too.
 
 ## Notes
 

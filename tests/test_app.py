@@ -1,3 +1,4 @@
+import os
 import time
 
 import pytest
@@ -114,3 +115,41 @@ def test_seed_demo_fills_only_an_empty_database(db_target, monkeypatch):
 def test_seed_demo_leaves_real_puzzles_alone(client, monkeypatch):
     monkeypatch.setenv("SEED_DEMO", "1")
     assert TestClient(client.app).get("/api/stats").json()["positions"] == 1
+
+
+def test_vercel_without_database_explains_instead_of_crashing(monkeypatch):
+    for key in list(os.environ):
+        if key.endswith(("DATABASE_URL", "POSTGRES_URL")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("VERCEL", "1")
+    client = TestClient(create_app())  # must not raise at startup
+    h = client.get("/api/health").json()
+    assert not h["ok"] and h["database"] == "none" and "DATABASE_URL" in h["error"]
+    r = client.get("/api/puzzle/next")
+    assert r.status_code == 503 and "DATABASE_URL" in r.json()["detail"]
+    assert client.get("/").status_code == 200  # the page itself still loads
+
+
+def test_unreachable_database_reports_503(monkeypatch):
+    client = TestClient(create_app("postgresql://nobody:x@127.0.0.1:1/none"))
+    r = client.get("/api/puzzle/next")
+    assert r.status_code == 503 and "Couldn't connect" in r.json()["detail"]
+    h = client.get("/api/health").json()
+    assert not h["ok"] and "x@" not in str(h)  # no credentials leaked
+
+
+def test_health_ok(client):
+    h = client.get("/api/health").json()
+    assert h["ok"] and h["positions"] == 1 and h["error"] is None
+
+
+def test_prefixed_database_env_vars(monkeypatch):
+    for key in list(os.environ):
+        if key.endswith(("DATABASE_URL", "POSTGRES_URL")):
+            monkeypatch.delenv(key)
+    assert db.postgres_url_from_env() is None
+    monkeypatch.setenv("STORAGE_DATABASE_URL_UNPOOLED", "postgres://u:p@direct/db")
+    monkeypatch.setenv("STORAGE_DATABASE_URL", "postgres://u:p@pooled/db")
+    assert db.postgres_url_from_env() == "postgres://u:p@pooled/db"
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@main/db")
+    assert db.postgres_url_from_env() == "postgresql://u:p@main/db"
