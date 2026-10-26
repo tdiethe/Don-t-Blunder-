@@ -35,6 +35,27 @@ function setupPieceSets() {
   };
 }
 
+// "Everyone's games" or "Your games": offered once the player has imported some.
+let pool = new URLSearchParams(location.search).get("pool") === "mine" ? "mine" : null;
+if (!pool) { try { pool = localStorage.getItem("dontblunder-pool"); } catch (_) {} }
+pool = pool === "mine" ? "mine" : "all";
+
+function showPool(me) {
+  const n = me && me.your_puzzles;
+  $("pool-wrap").hidden = !n;
+  if (!n) return;
+  $("pool").options[1].textContent = `Your games (${n})`;
+  $("pool").value = pool;
+}
+
+function setupPool() {
+  $("pool").onchange = () => {
+    pool = $("pool").value;
+    try { localStorage.setItem("dontblunder-pool", pool); } catch (_) {}
+    loadNext();
+  };
+}
+
 function showTurn(fen) {
   const white = fen.split(" ")[1] === "w";
   $("turn-dot").className = `turn-dot ${white ? "w" : "b"}`;
@@ -56,6 +77,7 @@ function ratingText(r) { return `${r.elo}${r.provisional ? "?" : ""}`; }
 function showMe(me) {
   Account.me = { ...(Account.me || {}), ...me };
   Account.render($("account"));
+  showPool(Account.me);
 }
 
 function fmtEval(m) {
@@ -76,7 +98,13 @@ async function loadNext() {
   $("moves-wrap").hidden = true;
   $("moves-wrap").open = false;
   try {
-    puzzle = await api("/api/puzzle/next");
+    try {
+      puzzle = await api(`/api/puzzle/next?pool=${pool}`);
+    } catch (err) {
+      if (pool !== "mine") throw err;
+      pool = "all";  // nothing from your games (yet): everyone's instead
+      puzzle = await api("/api/puzzle/next");
+    }
   } catch (err) {
     $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${err.message}</p>`;
     return;
@@ -90,7 +118,9 @@ async function loadNext() {
   const solved = puzzle.attempts ? ` · ${Math.round((100 * puzzle.passes) / puzzle.attempts)}% of ${puzzle.attempts} got it` : "";
   $("prompt").innerHTML =
     `<h2>${side} to play</h2>` +
-    `<p>In a real game, the player here blundered. Find a move that doesn't.</p>` +
+    `<p>${puzzle.your_blunder ? "<b>From your game:</b> you blundered here. Find a move that doesn't."
+      : puzzle.from_your_games ? "<b>From your game:</b> your opponent blundered here. Find a move that doesn't."
+      : "In a real game, the player here blundered. Find a move that doesn't."}</p>` +
     `<p>Puzzle rating ${ratingText(puzzle.rating)}${solved}</p>`;
 }
 
@@ -151,7 +181,7 @@ async function submit(uci) {
   const [title, sub] = r.time.timed_out ? HEADLINE.timeout
     : r.outcome === "pass" && r.classification === "best"
       ? ["Best move!", "That's the engine's top choice."] : HEADLINE[r.outcome];
-  const who = g.mover_elo ? `a ${g.mover_elo}-rated player` : "the player";
+  const who = g.your_blunder ? "you" : g.mover_elo ? `a ${g.mover_elo}-rated player` : "the player";
   const link = g.url ? ` (<a href="${g.url}" target="_blank" rel="noopener">game</a>)` : "";
   const seen = g.occurrences > 1 ? ` This exact blunder appears in ${g.occurrences} games.` : "";
   $("result").className = `result ${r.outcome}`;
@@ -192,6 +222,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 setupPieceSets();
+setupPool();
 Promise.all([api("/api/stats"), api("/api/model")]).then(([s, m]) => {
   const g = m.gamma;
   $("stats").textContent = `${s.positions} positions · ${s.attempts} attempts so far. ` +

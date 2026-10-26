@@ -57,6 +57,13 @@ def cmd_mine_lichess(args) -> None:
           f"({total} in database)")
 
 
+def cmd_process_imports(args) -> None:
+    from .imports import process_imports
+
+    process_imports(db.connect(args.db), minutes=args.minutes, workers=args.workers,
+                    threads=args.threads, hash_mb=args.hash, progress_every=args.progress_every)
+
+
 def cmd_lichess(args) -> None:
     from .fetch import lichess_user_pgn
 
@@ -184,6 +191,12 @@ def main(argv: list[str] | None = None) -> None:
                     help="specific months instead of the newest published ones")
     engine_args(sp)
     sp.set_defaults(func=cmd_mine_lichess, min_base_time=180, min_clock=10.0)
+
+    sp = sub.add_parser("process-imports",
+                        help="work the queue of players' game imports from the site")
+    sp.add_argument("--minutes", type=float, default=20, help="time budget")
+    engine_args(sp)
+    sp.set_defaults(func=cmd_process_imports)
 
     sp = sub.add_parser("lichess", help="fetch a lichess user's games and mine them")
     sp.add_argument("username")

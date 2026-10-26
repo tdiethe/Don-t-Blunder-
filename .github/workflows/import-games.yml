@@ -1,0 +1,58 @@
+# Analyses games that players asked to import on the site (the "Import your
+# games" page). The site starts this workflow when someone queues an import, if
+# Vercel has a GITHUB_DISPATCH_TOKEN (see docs/import-games.md); otherwise the
+# daily "Mine lichess puzzles" run works the queue first.
+#
+# Uses the same DATABASE_URL repository secret as the mining workflow.
+name: Import players' games
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "Time budget in minutes"
+        required: true
+        default: "20"
+
+# One worker at a time; a request made while one runs queues one more run,
+# which finds the queue empty or works what arrived in the meantime.
+concurrency:
+  group: import-games
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      MINUTES: ${{ inputs.minutes || '20' }}
+    steps:
+      - name: Check inputs and secret
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add a repository secret named DATABASE_URL. See docs/mine-puzzles.md."
+            exit 1
+          fi
+          [[ "$MINUTES" =~ ^[0-9]+$ ]] && [ "$MINUTES" -le 50 ] \
+            || { echo "::error::minutes must be a whole number up to 50"; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Stockfish and the app
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q stockfish
+          pip install -q -e .
+
+      - name: Import games
+        run: |
+          python -m dontblunder process-imports --minutes "$MINUTES" \
+            --workers "$(nproc)" --progress-every 30

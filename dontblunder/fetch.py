@@ -35,3 +35,24 @@ def chesscom_user_pgns(username: str, months: int = 3, pause: float = 1.0) -> It
     for url in reversed(archives[-months:]):
         yield _get(url + "/pgn", "application/x-chess-pgn")
         time.sleep(pause)  # chess.com asks for serial, unhurried requests
+
+
+def chesscom_recent_games(username: str, max_games: int, max_months: int = 12,
+                          pause: float = 1.0) -> list[str]:
+    """Up to ``max_games`` of a chess.com user's most recent games, newest first."""
+    import io
+
+    from .ingest import iter_game_texts
+
+    archives = json.loads(
+        _get(f"https://api.chess.com/pub/player/{username.lower()}/games/archives",
+             "application/json")
+    )["archives"]
+    games: list[str] = []
+    for url in list(reversed(archives))[:max_months]:
+        month = list(iter_game_texts(io.StringIO(_get(url + "/pgn", "application/x-chess-pgn"))))
+        games.extend(reversed(month))  # each archive is oldest first
+        if len(games) >= max_games:
+            break
+        time.sleep(pause)
+    return games[:max_games]

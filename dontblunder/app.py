@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import accounts, auth, db, service, timemodel, trueskill
+from . import accounts, auth, db, imports, service, timemodel, trueskill
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
 from .trueskill import Rating
@@ -44,10 +44,24 @@ def public_base(request: Request) -> str:
     return f"{proto}://{host}"
 
 
+class ImportIn(BaseModel):
+    provider: str
+    username: str
+    max_games: int = 100
+    agree: bool = False  # puzzles from these games join the shared pool
+
+
 class AttemptIn(BaseModel):
     ticket: str
     uci: str | None = None  # None: the clock ran out
     time_used: float | None = None  # seconds, measured by the client
+
+
+def _yours(conn, user_id: str, position_id: int) -> dict:
+    """Whether a position came from the player's own games (and was their blunder)."""
+    row = conn.execute("SELECT own_move FROM user_positions WHERE user_id = ? AND position_id = ?",
+                       (user_id, position_id)).fetchone()
+    return {"from_your_games": row is not None, "your_blunder": bool(row and row["own_move"])}
 
 
 def rating_json(r: Rating) -> dict:
@@ -141,7 +155,8 @@ def create_app(target: str | os.PathLike | None = None,
             ids = accounts.identities(conn, user["id"])
             out.update(name=user["name"], signed_in=bool(ids),
                        accounts=[{"provider": i["provider"], "username": i["username"]}
-                                 for i in ids])
+                                 for i in ids],
+                       your_puzzles=imports.pool_size(conn, user["id"]))
         return out
 
     @app.get("/api/health")
@@ -267,9 +282,41 @@ def create_app(target: str | os.PathLike | None = None,
                           "elo_per_doubling_sd": round(g.sigma * trueskill.ELO_PER_MU)},
                 "t_ref": timemodel.T_REF}
 
+    @app.get("/api/imports")
+    def list_imports(user=Depends(optional_user), conn=Depends(get_conn)):
+        ids = accounts.identities(conn, user["id"]) if user else []
+        return {
+            "signed_in": bool(ids),
+            "providers": [{"key": k, "label": v} for k, v in imports.PROVIDERS.items()],
+            "game_choices": list(imports.GAME_CHOICES),
+            # Usernames of linked accounts that have games to import.
+            "suggested": [{"provider": i["provider"], "username": i["username"]}
+                          for i in ids if i["provider"] in imports.PROVIDERS],
+            "imports": [imports.import_json(r) for r in imports.list_imports(conn, user["id"])]
+                       if user else [],
+            "your_puzzles": imports.pool_size(conn, user["id"]) if user else 0,
+            "starts_immediately": imports.dispatch_configured(),
+        }
+
+    @app.post("/api/imports")
+    def start_import(body: ImportIn, user=Depends(optional_user), conn=Depends(get_conn)):
+        if not user or not accounts.identities(conn, user["id"]):
+            raise HTTPException(403, "Sign in to import your games.")
+        if not body.agree:
+            raise HTTPException(400, "Please agree to adding these games' positions to the puzzle pool.")
+        try:
+            row = imports.request_import(conn, user["id"], body.provider, body.username,
+                                         body.max_games)
+        except imports.ImportRejected as e:
+            raise HTTPException(400, str(e))
+        return {"import": imports.import_json(row), "started": imports.dispatch_worker()}
+
     @app.get("/api/puzzle/next")
-    def next_puzzle(user=Depends(current_user), conn=Depends(get_conn)):
-        issued = service.issue_puzzle(conn, user)
+    def next_puzzle(pool: str = "all", user=Depends(current_user), conn=Depends(get_conn)):
+        mine = pool == "mine"
+        issued = service.issue_puzzle(conn, user, mine=mine)
+        if issued is None and mine:
+            raise HTTPException(404, "No puzzles from your games yet. Import some games first.")
         if issued is None:
             raise HTTPException(404, "No puzzles yet - run `python -m dontblunder demo` or ingest some games")
         pos, issue = issued
@@ -282,6 +329,7 @@ def create_app(target: str | os.PathLike | None = None,
             "rating": rating_json(Rating(pos["mu"], pos["sigma"])),
             "attempts": pos["attempts"],
             "passes": pos["passes"],
+            **_yours(conn, user["id"], pos["id"]),
             "me": user_json(user, conn),
         }
 
@@ -322,6 +370,7 @@ def create_app(target: str | os.PathLike | None = None,
                 "url": pos["game_url"], "white": pos["white"], "black": pos["black"],
                 "time_control": pos["time_control"], "source": pos["source"],
                 "occurrences": pos["occurrences"],
+                **_yours(conn, user["id"], position_id),
             },
             "moves": moves,
         }
@@ -333,6 +382,10 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/play")
     def play():
         return FileResponse(STATIC / "play.html")
+
+    @app.get("/import")
+    def import_page():
+        return FileResponse(STATIC / "import.html")
 
     def legal_page(name: str) -> HTMLResponse:
         contact = os.environ.get("CONTACT_EMAIL", "").strip()
