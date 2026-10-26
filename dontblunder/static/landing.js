@@ -29,6 +29,7 @@ Account.load().then((acct) => {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   if (me && me.signed_in) {
     $("sign-in").innerHTML = `<a class="btn" href="/play">Continue training →</a>` +
+      `<a class="btn secondary" href="/storm">Puzzle Storm</a>` +
       `<a class="btn secondary" href="/import">Import your games</a>`;
     $("cta-note").textContent = `Signed in as ${me.name}. Rating ${acct.ratingText(me.rating)} after ${me.attempts} positions.`;
     return;
@@ -37,6 +38,7 @@ Account.load().then((acct) => {
   const buttons = acct.providers.map((p) =>
     `<a class="btn" href="${acct.signInUrl(p.key, next)}"><span class="mark">${esc(p.label.slice(0, 1))}</span>Sign in with ${esc(p.label)}</a>`);
   buttons.push(`<a class="btn secondary" href="/play">${me ? "Continue as guest" : "Play as guest"} →</a>`);
+  buttons.push(`<a class="btn secondary" href="/storm">Puzzle Storm</a>`);
   $("sign-in").innerHTML = buttons.join("");
   $("cta-note").textContent = me
     ? `You have a guest rating of ${acct.ratingText(me.rating)}. Sign in to keep it across devices.`

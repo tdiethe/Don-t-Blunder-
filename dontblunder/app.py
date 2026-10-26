@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import accounts, auth, db, imports, service, timemodel, trueskill
+from . import accounts, auth, db, imports, service, storm, timemodel, trueskill
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
 from .trueskill import Rating
@@ -49,6 +49,11 @@ class ImportIn(BaseModel):
     username: str
     max_games: int = 100
     agree: bool = False  # puzzles from these games join the shared pool
+
+
+class StormMoveIn(BaseModel):
+    position_id: int
+    uci: str
 
 
 class AttemptIn(BaseModel):
@@ -311,10 +316,52 @@ def create_app(target: str | os.PathLike | None = None,
             raise HTTPException(400, str(e))
         return {"import": imports.import_json(row), "started": imports.dispatch_worker()}
 
+    def storm_puzzle(conn, pos) -> dict | None:
+        if pos is None:
+            return None
+        return {"id": pos["id"], "fen": pos["fen"], "legal": service.legal_moves(conn, pos["id"]),
+                "rating": rating_json(Rating(pos["mu"], pos["sigma"]))}
+
+    @app.get("/api/storm")
+    def storm_info(user=Depends(optional_user), conn=Depends(get_conn)):
+        return {"records": storm.records(conn, user) if user else None,
+                "rules": {"duration": storm.DURATION, "penalty": storm.PENALTY,
+                          "bonus": storm.BONUS, "bonus_every": storm.BONUS_EVERY}}
+
+    @app.post("/api/storm/start")
+    def storm_start(user=Depends(current_user), conn=Depends(get_conn)):
+        run, pos = storm.start(conn, user)
+        if pos is None:
+            raise HTTPException(404, "No puzzles yet")
+        return {"run": storm.run_json(run), "puzzle": storm_puzzle(conn, pos)}
+
+    @app.post("/api/storm/{run_id}/move")
+    def storm_move(run_id: str, body: StormMoveIn, user=Depends(current_user),
+                   conn=Depends(get_conn)):
+        try:
+            res, nxt = storm.move(conn, user, run_id, body.position_id, body.uci)
+        except storm.StormError as e:
+            raise HTTPException(409, str(e))
+        except ValueError:
+            raise HTTPException(400, "Illegal move")
+        return {"correct": res.correct, "classification": res.classification,
+                "played": res.played_san, "best": res.best_san, "best_uci": res.best_uci,
+                "run": storm.run_json(res.run), "puzzle": storm_puzzle(conn, nxt),
+                "summary": storm.summary(conn, user, res.run) if res.ended else None}
+
+    @app.post("/api/storm/{run_id}/end")
+    def storm_end(run_id: str, user=Depends(current_user), conn=Depends(get_conn)):
+        try:
+            run = storm.finish(conn, user, run_id)
+        except storm.StormError as e:
+            raise HTTPException(404, str(e))
+        return {"run": storm.run_json(run), "summary": storm.summary(conn, user, run)}
+
     @app.get("/api/puzzle/next")
-    def next_puzzle(pool: str = "all", user=Depends(current_user), conn=Depends(get_conn)):
+    def next_puzzle(pool: str = "all", clock: str = "varied", user=Depends(current_user),
+                    conn=Depends(get_conn)):
         mine = pool == "mine"
-        issued = service.issue_puzzle(conn, user, mine=mine)
+        issued = service.issue_puzzle(conn, user, mine=mine, clock=clock)
         if issued is None and mine:
             raise HTTPException(404, "No puzzles from your games yet. Import some games first.")
         if issued is None:
@@ -324,6 +371,7 @@ def create_app(target: str | os.PathLike | None = None,
             "id": pos["id"],
             "ticket": issue["id"],
             "time_limit": issue["time_limit"],
+            "clock": issue["clock_mode"],
             "fen": pos["fen"],
             "legal": service.legal_moves(conn, pos["id"]),
             "rating": rating_json(Rating(pos["mu"], pos["sigma"])),
@@ -382,6 +430,10 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/play")
     def play():
         return FileResponse(STATIC / "play.html")
+
+    @app.get("/storm")
+    def storm_page():
+        return FileResponse(STATIC / "storm.html")
 
     @app.get("/import")
     def import_page():

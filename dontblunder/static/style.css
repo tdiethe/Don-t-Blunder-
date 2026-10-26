@@ -251,3 +251,40 @@ button:disabled { opacity: .55; cursor: default; }
 #pool-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 #pool-note .btn { padding: 7px 14px; }
 .settings { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+
+/* --- Puzzle Storm --- */
+.storm-title { font: 800 clamp(1.8rem, 5vw, 2.4rem)/1 var(--font-display); letter-spacing: -0.03em; margin: 0 0 10px; }
+.rules { padding-left: 1.2em; margin: 10px 0; }
+.rules li { margin: 4px 0; }
+.records, .storm-stats { display: flex; flex-wrap: wrap; gap: 6px 24px; color: var(--muted); margin: 14px 0; }
+.records b, .storm-stats b { display: block; color: var(--fg); font: 600 1.5rem var(--font-data); }
+.storm-clock { position: relative; display: flex; align-items: baseline; gap: 12px; }
+#storm-time { font: 600 clamp(2.6rem, 9vw, 3.6rem)/1 var(--font-data); font-variant-numeric: tabular-nums; }
+#storm-time.low { color: var(--fail); }
+.delta-pop { font: 600 1.2rem var(--font-data); opacity: 0; }
+.delta-pop.up { color: var(--pass); }
+.delta-pop.down { color: var(--fail); }
+.delta-pop.show { animation: pop 1.2s ease-out; }
+@keyframes pop { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-14px); } }
+.combo { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+#combo-bar { height: 100%; width: 0; background: var(--accent); transition: width .2s ease-out; }
+.flash { min-height: 1.5em; margin: 12px 0; }
+.flash .ok { color: var(--pass); font-weight: 600; }
+.flash .bad { color: var(--fail); font-weight: 600; }
+.storm-score b { font: 600 4rem/1 var(--font-data); }
+.storm-score { color: var(--muted); }
+.missed { padding-left: 1.4em; }
+.missed li { margin: 4px 0; }
+.storm .buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (prefers-reduced-motion: reduce) { .delta-pop.show { animation: none; opacity: 1; } #combo-bar { transition: none; } }
+/* On phones the clock must stay in view while playing: panel above the board. */
+@media (max-width: 860px) {
+  .storm .panel { order: -1; padding: 12px 16px; }
+  .storm #running .storm-clock { justify-content: space-between; }
+  .storm #running { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; align-items: center; }
+  .storm #running[hidden] { display: none; }
+  .storm #running .storm-stats { margin: 0; justify-content: flex-end; }
+  .storm #running .combo, .storm #running #combo-text, .storm #running .flash, .storm #running #stop { grid-column: 1 / -1; }
+  .storm #running .flash { margin: 2px 0; }
+  .storm #running #combo-text { margin: 0; }
+}

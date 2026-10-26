@@ -24,7 +24,10 @@ const Account = {
   render(el) {
     const me = this.me;
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-    let html = "";
+    // Modes, with the current page's left out.
+    let html = [["/play", "Puzzles"], ["/storm", "Storm"]]
+      .filter(([href]) => location.pathname !== href)
+      .map(([href, label]) => `<a href="${href}">${label}</a>`).join("");
     if (me) {
       html += `<span>Rating <b>${this.ratingText(me.rating)}</b></span>`;
       html += `<span class="mono">${me.attempts} played</span>`;

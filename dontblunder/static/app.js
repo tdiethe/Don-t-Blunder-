@@ -48,6 +48,20 @@ function showPool(me) {
   $("pool").value = pool;
 }
 
+// Clock mode: varied (teaches the time model most), fixed, or adaptive (aims for a
+// ~60% pass chance). All rated: ratings are defined at a 15 s reference clock.
+let clockMode = "varied";
+function setupClock() {
+  try { clockMode = localStorage.getItem("dontblunder-clock") || clockMode; } catch (_) {}
+  if (![...$("clock-mode").options].some((o) => o.value === clockMode)) clockMode = "varied";
+  $("clock-mode").value = clockMode;
+  $("clock-mode").onchange = () => {
+    clockMode = $("clock-mode").value;
+    try { localStorage.setItem("dontblunder-clock", clockMode); } catch (_) {}
+    loadNext();
+  };
+}
+
 function setupSound() {
   $("sound").checked = Sounds.enabled;
   $("sound").onchange = () => {
@@ -107,11 +121,11 @@ async function loadNext() {
   $("moves-wrap").open = false;
   try {
     try {
-      puzzle = await api(`/api/puzzle/next?pool=${pool}`);
+      puzzle = await api(`/api/puzzle/next?pool=${pool}&clock=${clockMode}`);
     } catch (err) {
       if (pool !== "mine") throw err;
       pool = "all";  // nothing from your games (yet): everyone's instead
-      puzzle = await api("/api/puzzle/next");
+      puzzle = await api(`/api/puzzle/next?clock=${clockMode}`);
     }
   } catch (err) {
     $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${err.message}</p>`;
@@ -234,6 +248,7 @@ document.addEventListener("keydown", (e) => {
 setupPieceSets();
 setupPool();
 setupSound();
+setupClock();
 Promise.all([api("/api/stats"), api("/api/model")]).then(([s, m]) => {
   const g = m.gamma;
   $("stats").textContent = `${s.positions} positions · ${s.attempts} attempts so far. ` +

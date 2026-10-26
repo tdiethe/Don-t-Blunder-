@@ -240,3 +240,18 @@ def test_sounds_are_served(client):
     assert '/static/sounds.js' in client.get("/play").text
     js = client.get("/static/sounds.js")
     assert js.status_code == 200 and "AudioContext" in js.text
+
+
+def test_clock_modes_are_rated_and_recorded(client, db_target):
+    p = client.get("/api/puzzle/next?clock=10").json()
+    assert p["time_limit"] == 10 and p["clock"] == "10"
+    r = attempt(client, p, "e2e4", time_used=1.0).json()
+    assert r["rated"] and r["time"]["limit"] == 10
+    conn = db.connect(db_target)
+    assert conn.execute("SELECT clock_mode FROM attempts").fetchone()["clock_mode"] == "10"
+    conn.close()
+    other = TestClient(client.app)
+    p = other.get("/api/puzzle/next?clock=adaptive").json()
+    assert p["clock"] == "adaptive" and timemodel.T_MIN <= p["time_limit"] <= timemodel.T_MAX
+    p = other.get("/api/puzzle/next?clock=bogus").json()
+    assert p["clock"] == "varied"

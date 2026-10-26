@@ -35,6 +35,15 @@
     </div>
     <div id="clock" class="clock" hidden><div class="track"><div id="clock-bar"></div></div><span id="clock-text"></span></div>
     <div class="settings">
+      <label class="setting">Clock
+        <select id="clock-mode">
+          <option value="varied">Varied, 5–45 s</option>
+          <option value="10">10 s</option>
+          <option value="15">15 s</option>
+          <option value="30">30 s</option>
+          <option value="adaptive">Adaptive</option>
+        </select>
+      </label>
       <label class="setting">Pieces <select id="piece-set"></select></label>
       <label class="setting"><input type="checkbox" id="sound"> Sound</label>
       <label class="setting" id="pool-wrap" hidden>Puzzles from

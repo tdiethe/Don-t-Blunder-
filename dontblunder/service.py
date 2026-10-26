@@ -47,17 +47,25 @@ def pick_puzzle(
     only_mine = ("AND p.id IN (SELECT position_id FROM user_positions WHERE user_id = ?)"
                  if mine else "")
     extra = (user["id"],) if mine else ()
+    # Unseen: neither attempted nor shown in a storm run (where the answer flashed by).
     rows = conn.execute(
         f"""SELECT * FROM positions p
-            WHERE id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?) {only_mine}
+            WHERE id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?)
+              AND id NOT IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
             ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
-        (user["id"], *extra, target.mu, CANDIDATE_POOL),
+        (user["id"], user["id"], *extra, target.mu, CANDIDATE_POOL),
     ).fetchall()
     if not rows:
-        # Everything seen: replay (unrated) the least recently attempted.
+        # Everything seen: replay (unrated) the least recently attempted, else one
+        # only seen in a storm.
         return conn.execute(
             f"""SELECT p.* FROM positions p JOIN attempts a ON a.position_id = p.id
                 WHERE a.user_id = ? {only_mine} GROUP BY p.id ORDER BY MAX(a.id) LIMIT 1""",
+            (user["id"], *extra),
+        ).fetchone() or conn.execute(
+            f"""SELECT * FROM positions p
+                WHERE id IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
+                ORDER BY RANDOM() LIMIT 1""",
             (user["id"], *extra),
         ).fetchone()
     weights = [trueskill.match_quality(target, Rating(r["mu"], r["sigma"])) ** 2 for r in rows]
@@ -98,16 +106,25 @@ def issue_puzzle(
     rng: random.Random | None = None,
     now: float | None = None,
     mine: bool = False,
+    clock: str = "varied",
 ) -> tuple[dict, dict] | None:
-    """Pick a puzzle and start its clock. Returns (position, issue)."""
+    """Pick a puzzle and start its clock. Returns (position, issue).
+
+    ``clock``: one of timemodel.CLOCK_MODES (varied, adaptive, or fixed seconds)."""
     rng = rng or random.Random()
     pos = pick_puzzle(conn, user, rng, mine=mine)
     if pos is None:
         return None
-    issue = {"id": uuid.uuid4().hex, "time_limit": timemodel.sample_time_limit(rng)}
+    if clock not in timemodel.CLOCK_MODES:
+        clock = "varied"
+    limit = timemodel.time_limit_for(
+        clock, Rating(user["mu"], user["sigma"]), Rating(pos["mu"], pos["sigma"]),
+        get_gamma(conn), rng)
+    issue = {"id": uuid.uuid4().hex, "time_limit": limit, "clock_mode": clock}
     conn.execute(
-        "INSERT INTO issues (id, user_id, position_id, time_limit, issued_at) VALUES (?,?,?,?,?)",
-        (issue["id"], user["id"], pos["id"], issue["time_limit"], now or time.time()),
+        """INSERT INTO issues (id, user_id, position_id, time_limit, issued_at, clock_mode)
+           VALUES (?,?,?,?,?,?)""",
+        (issue["id"], user["id"], pos["id"], limit, now or time.time(), clock),
     )
     conn.commit()
     return pos, issue
@@ -161,9 +178,11 @@ def submit_attempt(
     user_before = Rating(user["mu"], user["sigma"])
     puzzle_before = Rating(pos["mu"], pos["sigma"])
     gamma_before = get_gamma(conn, lock=True)
+    # Rated only the first time a player sees a position (in rated play or a storm).
     rated = conn.execute(
-        "SELECT 1 FROM attempts WHERE user_id = ? AND position_id = ? LIMIT 1",
-        (user["id"], position_id),
+        """SELECT 1 FROM attempts WHERE user_id = ? AND position_id = ?
+           UNION SELECT 1 FROM storm_moves WHERE user_id = ? AND position_id = ?""",
+        (user["id"], position_id, user["id"], position_id),
     ).fetchone() is None
 
     user_after, puzzle_after, gamma_after = user_before, puzzle_before, gamma_before
@@ -194,8 +213,9 @@ def submit_attempt(
                user_mu_before, user_sigma_before, user_mu_after, user_sigma_after,
                pos_mu_before, pos_sigma_before, pos_mu_after, pos_sigma_after,
                time_limit, time_used, timed_out, time_weight,
-               gamma_mu_before, gamma_sigma_before, gamma_mu_after, gamma_sigma_after)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               gamma_mu_before, gamma_sigma_before, gamma_mu_after, gamma_sigma_after,
+               clock_mode)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             user["id"], position_id, uci or "", move["loss"] if move else 100.0,
             outcome.value, int(rated),
@@ -203,6 +223,7 @@ def submit_attempt(
             puzzle_before.mu, puzzle_before.sigma, puzzle_after.mu, puzzle_after.sigma,
             limit, time_used, int(timed_out), x,
             gamma_before.mu, gamma_before.sigma, gamma_after.mu, gamma_after.sigma,
+            issue["clock_mode"],
         ),
     )
     conn.commit()

@@ -188,6 +188,38 @@ CREATE TABLE IF NOT EXISTS user_positions (
     PRIMARY KEY (user_id, position_id)
 );
 
+-- Puzzle Storm: timed runs of quick puzzles, unrated. The server owns the
+-- clock: the run ends at started_at + duration, and bonuses and penalties
+-- change duration. Times are unix seconds.
+CREATE TABLE IF NOT EXISTS storm_runs (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL REFERENCES users(id),
+    started_at    DOUBLE PRECISION NOT NULL,
+    duration      DOUBLE PRECISION NOT NULL,
+    ended_at      DOUBLE PRECISION,
+    solved        INTEGER NOT NULL DEFAULT 0,
+    mistakes      INTEGER NOT NULL DEFAULT 0,
+    streak        INTEGER NOT NULL DEFAULT 0,
+    best_streak   INTEGER NOT NULL DEFAULT 0,
+    top_mu        DOUBLE PRECISION,         -- hardest puzzle solved
+    current       BIGINT,                   -- the position being shown
+    current_since DOUBLE PRECISION
+);
+CREATE INDEX IF NOT EXISTS storm_runs_user ON storm_runs(user_id, solved);
+
+CREATE TABLE IF NOT EXISTS storm_moves (
+    run_id      TEXT NOT NULL REFERENCES storm_runs(id),
+    seq         INTEGER NOT NULL,
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    position_id BIGINT NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+    uci         TEXT NOT NULL,
+    outcome     TEXT NOT NULL,              -- pass / fail
+    loss        DOUBLE PRECISION NOT NULL,
+    time_used   DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (run_id, seq)
+);
+CREATE INDEX IF NOT EXISTS storm_moves_user ON storm_moves(user_id, position_id);
+
 -- Progress of long ingestion runs, so they can resume.
 CREATE TABLE IF NOT EXISTS ingest_runs (
     source_file   TEXT PRIMARY KEY,
@@ -199,7 +231,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 """
 
 TABLES = ["positions", "position_moves", "users", "attempts", "issues", "model_params",
-          "ingest_runs", "identities", "sessions", "imports", "user_positions"]
+          "ingest_runs", "identities", "sessions", "imports", "user_positions", "storm_runs", "storm_moves"]
 
 # Postgres advisory-lock key for one-off setup (schema, demo seeding), so app
 # instances cold-starting together don't run DDL concurrently and deadlock.
@@ -217,7 +249,9 @@ MIGRATIONS = {
         "timed_out INTEGER NOT NULL DEFAULT 0", "time_weight DOUBLE PRECISION",
         "gamma_mu_before DOUBLE PRECISION", "gamma_sigma_before DOUBLE PRECISION",
         "gamma_mu_after DOUBLE PRECISION", "gamma_sigma_after DOUBLE PRECISION",
+        "clock_mode TEXT",  # varied / adaptive / fixed seconds (NULL: before modes)
     ],
+    "issues": ["clock_mode TEXT"],
 }
 
 

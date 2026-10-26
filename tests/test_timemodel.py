@@ -103,3 +103,30 @@ def test_simulation_recovers_time_effect(true_gamma):
     learned = simulate(true_gamma)
     assert learned.mu == pytest.approx(true_gamma, rel=0.2, abs=0.25)
     assert learned.sigma < 0.5
+
+
+def test_adaptive_clock_hits_the_target_pass_chance():
+    gamma = timemodel.GAMMA_PRIOR
+    user = Rating(25.0, 3.0)
+    for puzzle_mu in (22.0, 25.0, 27.0):
+        puzzle = Rating(puzzle_mu, 3.0)
+        t = timemodel.adaptive_time_limit(user, puzzle, gamma)
+        assert timemodel.T_MIN <= t <= timemodel.T_MAX
+        if timemodel.T_MIN < t < timemodel.T_MAX:
+            p = timemodel.pass_probability(user, puzzle, gamma, t)
+            assert abs(p - timemodel.ADAPTIVE_TARGET) < 0.02
+    # Harder puzzles get more time; impossible/trivial ones hit the ends.
+    times = [timemodel.adaptive_time_limit(user, Rating(m, 3.0), gamma) for m in (15, 24, 25, 26, 40)]
+    assert times == sorted(times) and times[0] == timemodel.T_MIN and times[-1] == timemodel.T_MAX
+    # If time doesn't (yet) seem to help, fall back to the reference clock.
+    assert timemodel.adaptive_time_limit(user, puzzle, Rating(-1.0, 1.0)) == timemodel.T_REF
+
+
+def test_clock_modes():
+    u = p = Rating()
+    g = timemodel.GAMMA_PRIOR
+    assert timemodel.time_limit_for("10", u, p, g) == 10
+    assert timemodel.time_limit_for("30", u, p, g) == 30
+    assert timemodel.time_limit_for("adaptive", u, p, g) == timemodel.adaptive_time_limit(u, p, g)
+    for mode in ("varied", "999", "nonsense"):
+        assert timemodel.T_MIN <= timemodel.time_limit_for(mode, u, p, g) <= timemodel.T_MAX
