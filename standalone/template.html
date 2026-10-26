@@ -1,0 +1,193 @@
+<title>Don't Blunder??</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: board-first two-column trainer (board + clock | verdict panel), stacking to one column on narrow screens. */
+:root {
+  --bg: #e9ece6;
+  --surface: #f7f8f4;
+  --fg: #1a1f1b;
+  --muted: #5d665e;
+  --line: #cfd5cb;
+  --sq-light: #e8ecd0;
+  --sq-dark: #7a945a;
+  --accent: #c2382d;      /* the "??" red */
+  --pass: #2f7d3b;
+  --partial: #b07a12;
+  --mistake: #d0662a;
+  --fail: #c2382d;
+  --button-bg: #1a1f1b;
+  --button-fg: #f7f8f4;
+  --font-display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121613; --surface: #1b211c; --fg: #e6eae3; --muted: #9aa499; --line: #2e3730;
+    --sq-light: #c9d1ac; --sq-dark: #6a8250;
+    --accent: #ef5a4c; --pass: #6cc27a; --partial: #e6b04a; --mistake: #f08a4f; --fail: #ef5a4c;
+    --button-bg: #e6eae3; --button-fg: #121613;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121613; --surface: #1b211c; --fg: #e6eae3; --muted: #9aa499; --line: #2e3730;
+  --sq-light: #c9d1ac; --sq-dark: #6a8250;
+  --accent: #ef5a4c; --pass: #6cc27a; --partial: #e6b04a; --mistake: #f08a4f; --fail: #ef5a4c;
+  --button-bg: #e6eae3; --button-fg: #121613;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 16px/1.5 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 12px 28px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+h1 { font: 800 clamp(1.7rem, 4vw, 2.3rem)/1.05 var(--font-display); letter-spacing: -0.02em; margin: 0; white-space: nowrap; }
+h1 .qq { color: var(--accent); }
+.me { display: flex; gap: 14px; align-items: baseline; color: var(--muted); font-size: 0.9rem; flex-wrap: wrap; }
+.me b { font: 600 1.35rem var(--font-data); color: var(--fg); }
+main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+
+.board-col { display: grid; gap: 10px; justify-items: center; }
+.board-wrap { position: relative; width: min(100%, 620px, 74vh); max-width: 100%; }
+.board {
+  position: relative; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+  aspect-ratio: 1; width: 100%; max-width: 100%; border-radius: 6px; overflow: hidden;
+  box-shadow: 0 1px 0 var(--line), 0 10px 30px -12px rgba(0,0,0,.35);
+  user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.sq { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+.sq.l { background: var(--sq-light); }
+.sq.d { background: var(--sq-dark); }
+.sq.sel { box-shadow: inset 0 0 0 100px rgba(20, 60, 25, 0.38); }
+.sq.last { box-shadow: inset 0 0 0 100px rgba(255, 214, 10, 0.38); }
+.sq.dest::after { content: ""; width: 28%; height: 28%; border-radius: 50%; background: rgba(20, 50, 20, 0.42); position: absolute; }
+.sq.dest.occ::after { width: 100%; height: 100%; background: none; border-radius: 0; box-shadow: inset 0 0 0 5px rgba(20, 50, 20, 0.5); }
+.coord { position: absolute; font: 600 11px var(--font-data); opacity: .8; pointer-events: none; }
+.coord.f { right: 3px; bottom: 1px; }
+.coord.r { left: 3px; top: 1px; }
+.sq.l .coord { color: var(--sq-dark); }
+.sq.d .coord { color: var(--sq-light); }
+.pc { font-size: min(9.4vw, 7.4vh, 60px); line-height: 1; pointer-events: none;
+  font-family: "Apple Symbols", "Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols 2", serif; }
+.pc.w { color: #fff; -webkit-text-stroke: 1.4px #1d1d1d; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.pc.b { color: #151515; text-shadow: 0 1px 1px rgba(255,255,255,.2); }
+.drag { position: fixed; pointer-events: none; z-index: 20; transform: translate(-50%, -60%); }
+svg.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.promo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: rgba(0,0,0,.45); border-radius: 6px; }
+.promo button { font-size: 44px; width: 70px; height: 70px; padding: 0; background: var(--surface); color: var(--fg); border-radius: 8px; }
+
+.turn, .setting { width: min(100%, 620px, 74vh); }
+.turn { display: flex; align-items: center; gap: 10px; font: 700 1.2rem var(--font-display); }
+.turn-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--fg); flex: none; }
+.turn-dot.w { background: #fff; }
+.turn-dot.b { background: #111; }
+.turn small { font: 400 0.9rem var(--font-body); color: var(--muted); }
+.setting { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 0.9rem; }
+.setting select { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.pc.img { width: 100%; height: 100%; background-size: cover; background-repeat: no-repeat; }
+.clock { width: min(100%, 620px, 74vh); display: flex; align-items: center; gap: 12px; }
+.clock .track { flex: 1; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+#clock-bar { height: 100%; width: 100%; background: var(--pass); transition: width .1s linear; }
+#clock-bar.low { background: var(--fail); }
+#clock-text { font: 500 1.05rem var(--font-data); min-width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 14px; min-width: 0; }
+.panel h2 { font: 700 1.35rem/1.2 var(--font-display); margin: 0; text-wrap: balance; }
+.panel p { margin: 0; }
+.prompt { display: grid; gap: 6px; }
+.prompt .sub { color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: 500 0.78rem var(--font-data); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.result { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+.result.pass h2 { color: var(--pass); }
+.result.partial h2 { color: var(--partial); }
+.result.fail h2 { color: var(--fail); }
+.small { font-size: 0.85rem; color: var(--muted); }
+.mono { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.up { color: var(--pass); } .down { color: var(--fail); }
+button { font: 600 1rem var(--font-body); padding: 11px 18px; border-radius: 8px; border: 1px solid transparent;
+  background: var(--button-bg); color: var(--button-fg); cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+details summary { cursor: pointer; color: var(--muted); }
+.table-scroll { overflow-x: auto; max-height: 360px; overflow-y: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+td.num { text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+tr.you td { font-weight: 600; }
+.tag { font: 500 0.72rem var(--font-data); padding: 1px 7px; border-radius: 999px; color: var(--surface); white-space: nowrap; }
+.tag.best, .tag.good { background: var(--pass); }
+.tag.inaccuracy { background: var(--partial); }
+.tag.mistake { background: var(--mistake); }
+.tag.blunder { background: var(--fail); }
+footer { color: var(--muted); font-size: 0.85rem; max-width: 72ch; display: grid; gap: 6px; }
+footer p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { #clock-bar { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Don't Blunder<span class="qq">??</span></h1>
+    <div class="me" id="me"><span>Loading your rating…</span></div>
+  </header>
+
+  <main>
+    <section class="board-col">
+      <div id="turn" class="turn" hidden><span id="turn-dot" class="turn-dot"></span><span id="turn-text"></span></div>
+      <div class="board-wrap">
+        <div id="board" class="board" aria-label="Chess board"></div>
+        <div id="promo" class="promo" hidden></div>
+      </div>
+      <div id="clock" class="clock" hidden>
+        <div class="track"><div id="clock-bar"></div></div>
+        <span id="clock-text">–</span>
+      </div>
+      <label class="setting" for="piece-set">Pieces <select id="piece-set"></select></label>
+    </section>
+
+    <aside class="panel">
+      <div id="prompt" class="prompt">
+        <h2>Setting up the board…</h2>
+        <p class="sub">Loading puzzles and ratings.</p>
+      </div>
+      <div id="result" class="result" hidden></div>
+      <div><button id="next" hidden>Next position →</button></div>
+      <details id="moves-wrap" hidden>
+        <summary>Every legal move, engine-evaluated</summary>
+        <div class="table-scroll"><table id="moves"></table></div>
+      </details>
+    </aside>
+  </main>
+
+  <footer>
+    <p>Each position is from a game where the player to move blundered. Any move that gives up less than
+      10% win probability against the engine's best passes; 10–20% counts as an inaccuracy (half credit).</p>
+    <p>The clock changes from puzzle to puzzle (5–45s). Ratings use TrueSkill with thinking time built in,
+      so a fast solve counts for more, and a slow fail costs more.</p>
+    <p id="stats"></p>
+    <p class="small">These 50 demo positions come from weak Stockfish self-play, not human games.</p>
+  </footer>
+</div>
+
+<script>
+const PUZZLES = /*PUZZLES*/;
+</script>
+<script>
+/*PIECES_JS*/
+</script>
+<script>
+/*BOARD_JS*/
+</script>
+<script>
+/*APP_JS*/
+</script>

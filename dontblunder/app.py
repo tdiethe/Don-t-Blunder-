@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-import sqlite3
+import threading
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, service
+from . import db, service, timemodel, trueskill
 from .grading import classify
 from .trueskill import Rating
 
@@ -20,7 +20,9 @@ COOKIE = "dbuid"
 
 
 class AttemptIn(BaseModel):
-    uci: str
+    ticket: str
+    uci: str | None = None  # None: the clock ran out
+    time_used: float | None = None  # seconds, measured by the client
 
 
 def rating_json(r: Rating) -> dict:
@@ -28,12 +30,40 @@ def rating_json(r: Rating) -> dict:
             "provisional": r.sigma > 4.0}
 
 
-def create_app(db_path: str | os.PathLike | None = None) -> FastAPI:
-    conn = db.connect(db_path or db.DEFAULT_DB)
+def create_app(target: str | os.PathLike | None = None) -> FastAPI:
+    """``target``: SQLite path or postgres:// URL (default: $DATABASE_URL or local SQLite)."""
+    target = str(target) if target is not None else db.default_target()
+    if os.environ.get("VERCEL") and not db.is_postgres(target):
+        raise RuntimeError("On Vercel, set DATABASE_URL to a Postgres database (e.g. Neon)")
     app = FastAPI(title="Don't Blunder??")
 
-    def get_conn() -> sqlite3.Connection:
-        return conn
+    # The database is first touched on the first request, not at import, so
+    # serverless builds can import the app without database access.
+    # SQLite: one shared connection. Postgres: a connection per request, which
+    # suits serverless hosting (use the provider's pooled connection URL).
+    state: dict = {"ready": False, "shared": None}
+    lock = threading.Lock()
+
+    def ensure_ready() -> None:
+        with lock:
+            if not state["ready"]:
+                first = db.connect(target)  # creates/migrates the schema
+                if first.dialect == "sqlite":
+                    state["shared"] = first
+                else:
+                    first.close()
+                state["ready"] = True
+
+    def get_conn():
+        ensure_ready()
+        if state["shared"] is not None:
+            yield state["shared"]
+            return
+        conn = db.connect(target, init=False)
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def current_user(request: Request, response: Response, conn=Depends(get_conn)):
         user = service.get_or_create_user(conn, request.cookies.get(COOKIE))
@@ -52,16 +82,30 @@ def create_app(db_path: str | os.PathLike | None = None) -> FastAPI:
 
     @app.get("/api/stats")
     def stats(conn=Depends(get_conn)):
-        n = conn.execute("SELECT COUNT(*), COALESCE(SUM(attempts),0) FROM positions").fetchone()
-        return {"positions": n[0], "attempts": n[1]}
+        n = conn.execute(
+            "SELECT COUNT(*) AS positions, COALESCE(SUM(attempts), 0) AS attempts FROM positions"
+        ).fetchone()
+        return {"positions": n["positions"], "attempts": n["attempts"]}
+
+    @app.get("/api/model")
+    def model(conn=Depends(get_conn)):
+        g = service.get_gamma(conn)
+        n = conn.execute("SELECT n FROM model_params WHERE name='gamma'").fetchone()["n"]
+        return {"gamma": {"mu": g.mu, "sigma": g.sigma, "n": n,
+                          "elo_per_doubling": round(g.mu * trueskill.ELO_PER_MU),
+                          "elo_per_doubling_sd": round(g.sigma * trueskill.ELO_PER_MU)},
+                "t_ref": timemodel.T_REF}
 
     @app.get("/api/puzzle/next")
     def next_puzzle(user=Depends(current_user), conn=Depends(get_conn)):
-        pos = service.pick_puzzle(conn, user)
-        if pos is None:
+        issued = service.issue_puzzle(conn, user)
+        if issued is None:
             raise HTTPException(404, "No puzzles yet - run `python -m dontblunder demo` or ingest some games")
+        pos, issue = issued
         return {
             "id": pos["id"],
+            "ticket": issue["id"],
+            "time_limit": issue["time_limit"],
             "fen": pos["fen"],
             "legal": service.legal_moves(conn, pos["id"]),
             "rating": rating_json(Rating(pos["mu"], pos["sigma"])),
@@ -74,7 +118,10 @@ def create_app(db_path: str | os.PathLike | None = None) -> FastAPI:
     def attempt(position_id: int, body: AttemptIn, user=Depends(current_user),
                 conn=Depends(get_conn)):
         try:
-            res = service.submit_attempt(conn, user, position_id, body.uci)
+            res = service.submit_attempt(conn, user, position_id, body.uci, body.ticket,
+                                         body.time_used)
+        except service.InvalidIssue as e:
+            raise HTTPException(409, str(e))
         except KeyError:
             raise HTTPException(404, "Unknown puzzle")
         except ValueError:
@@ -89,6 +136,12 @@ def create_app(db_path: str | os.PathLike | None = None) -> FastAPI:
             "classification": res.classification,
             "loss": res.loss,
             "rated": res.rated,
+            "time": {"limit": res.time_limit, "used": round(res.time_used, 2),
+                     "timed_out": res.timed_out, "scored_at": res.scored_at,
+                     "expected_pass": round(timemodel.pass_probability(
+                         res.user_before, res.puzzle_before, res.gamma_before, res.time_limit), 3)},
+            "gamma": {"before": round(res.gamma_before.mu * trueskill.ELO_PER_MU),
+                      "after": round(res.gamma_after.mu * trueskill.ELO_PER_MU)},
             "user": {"before": rating_json(res.user_before), "after": rating_json(res.user_after)},
             "puzzle": {"before": rating_json(res.puzzle_before),
                        "after": rating_json(res.puzzle_after)},

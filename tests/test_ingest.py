@@ -10,8 +10,10 @@ from dontblunder.ingest import (
     IngestOptions,
     find_candidates,
     ingest_games,
+    ingest_texts,
     iter_game_texts,
     iter_games,
+    prefilter,
     store_position,
 )
 
@@ -74,17 +76,17 @@ def _moves(blunder_loss):
     ]
 
 
-def test_store_position_and_dedupe():
-    conn = db.connect(":memory:")
+def test_store_position_and_dedupe(db_target):
+    conn = db.connect(db_target)
     opts = IngestOptions(depth=12, source="lichess")
     pid = store_position(conn, _cand(), _moves(48.2), opts)
     row = conn.execute("SELECT * FROM positions WHERE id = ?", (pid,)).fetchone()
     assert row["blunder_san"] == "g4"
     assert row["n_ok"] == 2
     assert row["game_url"] == "https://lichess.org/abcdefgh"
-    assert conn.execute("SELECT COUNT(*) FROM position_moves").fetchone()[0] == 3
+    assert conn.execute("SELECT COUNT(*) AS n FROM position_moves").fetchone()["n"] == 3
     assert store_position(conn, _cand(), _moves(48.2), opts) is None
-    assert conn.execute("SELECT occurrences FROM positions").fetchone()[0] == 2
+    assert conn.execute("SELECT occurrences FROM positions").fetchone()["occurrences"] == 2
 
 
 def test_store_rejects_if_deep_analysis_disagrees():
@@ -104,10 +106,65 @@ def test_engine_evaluates_every_move():
 
 
 @needs_stockfish
-def test_end_to_end_ingest_with_engine():
-    conn = db.connect(":memory:")
+def test_end_to_end_ingest_with_engine(db_target):
+    conn = db.connect(db_target)
     with Engine() as engine:
         n = ingest_games(conn, games(), engine, IngestOptions(depth=8), log=lambda *_: None)
     assert n == 1
     row = conn.execute("SELECT * FROM positions").fetchone()
     assert row["blunder_uci"] == "g2g4" and row["mover_elo"] == 1500
+
+
+# Black's 3...Nf6?? allows Qxf7#.
+SCHOLARS = """[Event "Rated Rapid game"]
+[Site "https://lichess.org/scholars1"]
+[White "carol"]
+[Black "dave"]
+[WhiteElo "1600"]
+[BlackElo "1550"]
+[TimeControl "600+0"]
+[Result "1-0"]
+
+1. e4 { [%eval 0.3] } 1... e5 { [%eval 0.3] } 2. Bc4 { [%eval 0.2] } 2... Nc6 { [%eval 0.3] }
+3. Qh5 { [%eval 0.0] } 3... Nf6?? { [%eval #1] } 4. Qxf7# 1-0
+"""
+BULLET = FOOLS_MATE.split("\n\n[Event")[0].replace('[TimeControl "180+0"]', '[TimeControl "60+0"]')
+
+
+def test_prefilter():
+    g = FOOLS_MATE.split("\n\n[Event")[0]
+    assert prefilter(g, IngestOptions())
+    assert prefilter(g, IngestOptions(require_evals=True, min_base_time=180, min_elo=1450))
+    assert not prefilter(g, IngestOptions(min_elo=1600))  # both players below
+    assert not prefilter(BULLET, IngestOptions(min_base_time=180))
+    assert not prefilter(g.replace("[Result", '[Variant "Atomic"]\n[Result'), IngestOptions())
+    assert not prefilter("[Event \"x\"]\n\n1. e4 e5 *\n", IngestOptions(require_evals=True))
+
+
+def _texts():
+    return list(iter_game_texts(io.StringIO(FOOLS_MATE + "\n" + SCHOLARS + "\n" + BULLET + "\n")))
+
+
+@needs_stockfish
+def test_parallel_ingest_resumes_from_checkpoint(db_target):
+    conn = db.connect(db_target)
+    opts = IngestOptions(depth=8, min_base_time=180)
+    quiet = dict(workers=2, log=lambda *_: None, checkpoint="games.pgn")
+
+    first = ingest_texts(conn, _texts(), opts, limit=1, **quiet)
+    assert first.added == 1
+    run = conn.execute("SELECT * FROM ingest_runs").fetchone()
+    assert run["games_seen"] == 1 and run["puzzles_added"] == 1 and not run["finished"]
+
+    second = ingest_texts(conn, _texts(), opts, **quiet)
+    assert second.games_read == 3  # the first game was skipped, not re-read
+    assert second.added == 1  # scholar's mate; the bullet game is filtered out
+    run = conn.execute("SELECT * FROM ingest_runs").fetchone()
+    assert run["finished"] and run["games_seen"] == 4 and run["puzzles_added"] == 2
+
+    blunders = {r["blunder_san"] for r in conn.execute("SELECT blunder_san FROM positions")}
+    assert blunders == {"g4", "Nf6"}
+    occ = conn.execute("SELECT SUM(occurrences) AS n FROM positions").fetchone()["n"]
+    assert occ == 2  # nothing double-counted across the resume
+
+    assert ingest_texts(conn, _texts(), opts, **quiet).games_read == 0  # finished: skipped

@@ -98,6 +98,54 @@ def _w_draw(t: float, eps: float) -> float:
     return min(max(w, 0.0), 1.0)
 
 
+# A team member: (rating, weight). Its contribution to team performance is
+# weight * skill; only "players" add performance noise (BETA), parameters
+# such as the time coefficient do not.
+Member = tuple[Rating, float]
+
+
+def rate_two_teams(
+    winners: list[Member],
+    losers: list[Member],
+    drawn: bool = False,
+    *,
+    beta: float = BETA,
+    draw_probability: float = DRAW_PROBABILITY,
+    noisy_performers: int = 2,
+) -> tuple[list[Rating], list[Rating]]:
+    """Exact TrueSkill update for a two-team game with weighted members.
+
+    Dynamics (tau) must already have been added to the members' sigmas.
+    Returns the updated ratings in the same order as given.
+    """
+    members = winners + losers
+    c2 = noisy_performers * beta**2 + sum(w * w * r.sigma**2 for r, w in members)
+    c = math.sqrt(c2)
+    t = (sum(w * r.mu for r, w in winners) - sum(w * r.mu for r, w in losers)) / c
+    eps = draw_margin(draw_probability, beta) / c
+
+    if drawn:
+        v, w = _v_draw(t, eps), _w_draw(t, eps)
+    else:
+        v, w = _v_win(t, eps), _w_win(t, eps)
+
+    def update(r: Rating, weight: float, sign: float) -> Rating:
+        var = r.sigma**2
+        return Rating(
+            r.mu + sign * weight * var / c * v,
+            math.sqrt(var * max(1.0 - weight * weight * var / c2 * w, 1e-6)),
+        )
+
+    return (
+        [update(r, wt, +1.0) for r, wt in winners],
+        [update(r, wt, -1.0) for r, wt in losers],
+    )
+
+
+def with_dynamics(r: Rating, tau: float) -> Rating:
+    return Rating(r.mu, math.sqrt(r.sigma**2 + tau**2))
+
+
 def rate_1vs1(
     winner: Rating,
     loser: Rating,
@@ -108,27 +156,14 @@ def rate_1vs1(
     draw_probability: float = DRAW_PROBABILITY,
 ) -> tuple[Rating, Rating]:
     """Return updated (winner, loser). If ``drawn`` the order is irrelevant."""
-    var_w = winner.sigma**2 + tau**2
-    var_l = loser.sigma**2 + tau**2
-    c2 = 2.0 * beta**2 + var_w + var_l
-    c = math.sqrt(c2)
-    t = (winner.mu - loser.mu) / c
-    eps = draw_margin(draw_probability, beta) / c
-
-    if drawn:
-        v, w = _v_draw(t, eps), _w_draw(t, eps)
-    else:
-        v, w = _v_win(t, eps), _w_win(t, eps)
-
-    new_w = Rating(
-        winner.mu + var_w / c * v,
-        math.sqrt(var_w * max(1.0 - var_w / c2 * w, 1e-6)),
+    (w,), (l,) = rate_two_teams(
+        [(with_dynamics(winner, tau), 1.0)],
+        [(with_dynamics(loser, tau), 1.0)],
+        drawn,
+        beta=beta,
+        draw_probability=draw_probability,
     )
-    new_l = Rating(
-        loser.mu - var_l / c * v,
-        math.sqrt(var_l * max(1.0 - var_l / c2 * w, 1e-6)),
-    )
-    return new_w, new_l
+    return w, l
 
 
 def win_probability(a: Rating, b: Rating, beta: float = BETA) -> float:

@@ -40,12 +40,22 @@ def _split(score: chess.engine.Score) -> tuple[int | None, int | None]:
 
 
 class Engine:
-    def __init__(self, path: str | None = None, threads: int = 1, hash_mb: int = 128):
-        self._engine = chess.engine.SimpleEngine.popen_uci(path or find_stockfish())
+    def __init__(self, path: str | None = None, threads: int = 1, hash_mb: int = 128,
+                 own_process_group: bool = False):
+        # own_process_group: Ctrl-C in the terminal doesn't reach the engine,
+        # leaving shutdown to the program.
+        self._engine = chess.engine.SimpleEngine.popen_uci(
+            path or find_stockfish(), setpgrp=own_process_group
+        )
         self._engine.configure({"Threads": threads, "Hash": hash_mb})
 
     def close(self) -> None:
-        self._engine.quit()
+        try:
+            self._engine.quit()
+        except chess.engine.EngineTerminatedError:
+            pass
+        finally:
+            self._engine.close()  # also stops python-chess' background event-loop thread
 
     def __enter__(self) -> "Engine":
         return self

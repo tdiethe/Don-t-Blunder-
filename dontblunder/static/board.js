@@ -36,6 +36,7 @@ class Board {
     this.selected = null;
     this.lastMove = null;
     this.arrowList = [];
+    this.pieceImages = null; // null: Unicode glyphs
     this.squares = [];
     for (let k = 0; k < 64; k++) {
       const div = document.createElement("div");
@@ -62,6 +63,17 @@ class Board {
     this.lastMove = null;
     this.arrowList = [];
     this.render();
+  }
+
+  // images: {"wK": url, ...} or null for Unicode glyphs.
+  setPieceImages(images) { this.pieceImages = images; this.render(); }
+
+  _pieceHtml(p) {
+    const key = (isWhite(p) ? "w" : "b") + p.toUpperCase();
+    if (this.pieceImages && this.pieceImages[key]) {
+      return `<span class="pc img" style="background-image:url('${this.pieceImages[key]}')"></span>`;
+    }
+    return `<span class="pc ${isWhite(p) ? "w" : "b"}">${GLYPH[p.toLowerCase()]}&#xFE0E;</span>`;
   }
 
   setInteractive(on) { this.interactive = on; this.selected = null; this.render(); }
@@ -95,7 +107,7 @@ class Board {
       div.dataset.sq = i;
       let html = "";
       const p = this.pos[i];
-      if (p) html += `<span class="pc ${isWhite(p) ? "w" : "b"}">${GLYPH[p.toLowerCase()]}&#xFE0E;</span>`;
+      if (p) html += this._pieceHtml(p);
       const bottomRow = k >= 56, leftCol = k % 8 === 0;
       if (bottomRow) html += `<span class="coord f">${FILES[f]}</span>`;
       if (leftCol) html += `<span class="coord r">${r + 1}</span>`;
@@ -175,6 +187,8 @@ class Board {
     const ghost = pc.cloneNode(true);
     ghost.classList.add("drag");
     ghost.style.fontSize = getComputedStyle(pc).fontSize;
+    ghost.style.width = pc.offsetWidth + "px";
+    ghost.style.height = pc.offsetHeight + "px";
     document.body.appendChild(ghost);
     pc.style.opacity = "0.3";
     this.drag = { from: i, ghost, moved: false };

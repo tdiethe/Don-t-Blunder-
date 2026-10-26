@@ -13,9 +13,14 @@
   </header>
 
   <main>
-    <section class="board-wrap">
+    <section class="board-col">
+    <div id="turn" class="turn" hidden><span id="turn-dot" class="turn-dot"></span><span id="turn-text"></span></div>
+    <div class="board-wrap">
       <div id="board" class="board" aria-label="Chess board"></div>
       <div id="promo" class="promo" hidden></div>
+    </div>
+    <div id="clock" class="clock" hidden><div class="track"><div id="clock-bar"></div></div><span id="clock-text"></span></div>
+    <label class="setting">Pieces <select id="piece-set"></select></label>
     </section>
 
     <aside class="panel">
@@ -33,10 +38,12 @@
 
   <footer>
     Positions come from real games where the player to move blundered.
-    Any move that doesn't throw away ≥10% win probability passes.
+    Any move that doesn't throw away ≥10% win probability passes. The clock varies
+    between puzzles; ratings account for how much time you had.
     <span id="stats"></span>
   </footer>
 
+  <script src="/static/pieces.js"></script>
   <script src="/static/board.js"></script>
   <script src="/static/app.js"></script>
 </body>

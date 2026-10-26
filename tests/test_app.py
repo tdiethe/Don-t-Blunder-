@@ -1,29 +1,36 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
-from dontblunder import db
+from dontblunder import db, timemodel
 from dontblunder.app import create_app
 
 FEN = "rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2"
 
 
 @pytest.fixture
-def client(tmp_path):
-    path = tmp_path / "t.sqlite3"
-    conn = db.connect(path)
-    cur = conn.execute(
+def client(db_target):
+    conn = db.connect(db_target)
+    pid = conn.execute(
         """INSERT INTO positions (epd, fen, blunder_uci, blunder_san, blunder_loss, best_win,
-               n_legal, n_ok, source, engine_depth) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+               n_legal, n_ok, source, engine_depth) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id""",
         (FEN.rsplit(" ", 2)[0], FEN, "g2g4", "g4", 48.0, 48.0, 3, 1, "test", 12),
-    )
+    ).fetchone()["id"]
     conn.executemany(
         "INSERT INTO position_moves (position_id, uci, san, cp, mate, win, loss) VALUES (?,?,?,?,?,?,?)",
-        [(cur.lastrowid, "e2e4", "e4", -20, None, 48.0, 0.0),
-         (cur.lastrowid, "a2a3", "a3", -100, None, 35.0, 13.0),
-         (cur.lastrowid, "g2g4", "g4", None, -1, 0.0, 48.0)],
+        [(pid, "e2e4", "e4", -20, None, 48.0, 0.0),
+         (pid, "a2a3", "a3", -100, None, 35.0, 13.0),
+         (pid, "g2g4", "g4", None, -1, 0.0, 48.0)],
     )
     conn.commit()
-    return TestClient(create_app(path))
+    conn.close()
+    return TestClient(create_app(db_target))
+
+
+def attempt(client, p, uci, time_used=4.0):
+    return client.post(f"/api/puzzle/{p['id']}/attempt",
+                       json={"ticket": p["ticket"], "uci": uci, "time_used": time_used})
 
 
 def test_puzzle_flow(client):
@@ -31,37 +38,61 @@ def test_puzzle_flow(client):
     assert p["fen"] == FEN
     assert sorted(p["legal"]) == ["a2a3", "e2e4", "g2g4"]
     assert "blunder_uci" not in p  # answer isn't leaked before the attempt
+    assert timemodel.T_MIN <= p["time_limit"] <= timemodel.T_MAX
 
-    r = client.post(f"/api/puzzle/{p['id']}/attempt", json={"uci": "e2e4"}).json()
+    r = attempt(client, p, "e2e4", time_used=0.01).json()  # server elapsed is tiny too
     assert r["outcome"] == "pass" and r["classification"] == "best" and r["rated"]
     assert r["user"]["after"]["mu"] > r["user"]["before"]["mu"]
     assert r["puzzle"]["after"]["mu"] < r["puzzle"]["before"]["mu"]
     assert r["game"]["blunder_san"] == "g4"
     assert [m["uci"] for m in r["moves"]] == ["e2e4", "a2a3", "g2g4"]
+    assert not r["time"]["timed_out"]
+    assert r["time"]["scored_at"] == timemodel.PASS_TIME_FLOOR  # fast solve, floored
 
     me = client.get("/api/me").json()
     assert me["attempts"] == 1 and me["passes"] == 1
 
-    again = client.post(f"/api/puzzle/{p['id']}/attempt", json={"uci": "g2g4"}).json()
+    assert attempt(client, p, "g2g4").status_code == 409  # ticket already used
+    p2 = client.get("/api/puzzle/next").json()  # only one puzzle: replayed
+    again = attempt(client, p2, "g2g4").json()
     assert again["outcome"] == "fail" and not again["rated"]
     assert client.get("/api/me").json()["attempts"] == 1
+    assert client.get("/api/model").json()["gamma"]["n"] == 1
 
 
 def test_fail_and_partial(client):
-    pid = client.get("/api/puzzle/next").json()["id"]
-    r = client.post(f"/api/puzzle/{pid}/attempt", json={"uci": "g2g4"}).json()
+    p = client.get("/api/puzzle/next").json()
+    r = attempt(client, p, "g2g4").json()
     assert r["outcome"] == "fail"
     assert r["user"]["after"]["mu"] < r["user"]["before"]["mu"]
+    assert r["time"]["scored_at"] == p["time_limit"]  # fails are scored at full time
 
     other = TestClient(client.app)  # a fresh user (no cookie)
-    r = other.post(f"/api/puzzle/{pid}/attempt", json={"uci": "a2a3"}).json()
+    p = other.get("/api/puzzle/next").json()
+    r = attempt(other, p, "a2a3").json()
     assert r["outcome"] == "partial" and r["classification"] == "inaccuracy"
 
 
+def test_timeouts(client):
+    p = client.get("/api/puzzle/next").json()
+    r = attempt(client, p, None).json()
+    assert r["outcome"] == "fail" and r["classification"] == "timeout" and r["time"]["timed_out"]
+
+
+def test_late_move_is_a_timeout_even_if_good(client, monkeypatch):
+    p = client.get("/api/puzzle/next").json()
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + p["time_limit"] + 10)
+    r = attempt(client, p, "e2e4", time_used=1.0).json()  # client claims 1s; server saw more
+    assert r["outcome"] == "fail" and r["time"]["timed_out"]
+    assert r["classification"] == "best"  # the move itself is still graded for feedback
+
+
 def test_errors(client):
-    pid = client.get("/api/puzzle/next").json()["id"]
-    assert client.post(f"/api/puzzle/{pid}/attempt", json={"uci": "e2e5"}).status_code == 400
-    assert client.post("/api/puzzle/999/attempt", json={"uci": "e2e4"}).status_code == 404
+    p = client.get("/api/puzzle/next").json()
+    assert attempt(client, p, "e2e5").status_code == 400
+    assert client.post("/api/puzzle/999/attempt", json={"ticket": p["ticket"], "uci": "e2e4"}).status_code == 404
+    assert attempt(client, {**p, "ticket": "nope"}, "e2e4").status_code == 409
 
 
 def test_index_served(client):

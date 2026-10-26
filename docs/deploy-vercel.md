@@ -1,0 +1,51 @@
+# Deploying to Vercel
+
+The web app runs on Vercel as a FastAPI function. Vercel's filesystem doesn't
+persist, so the database is **Postgres** (Neon, from the Vercel Marketplace).
+Puzzle mining (Stockfish) is a long batch job and runs elsewhere, on your
+machine or a VM, writing into the same Postgres database.
+
+```
+ lichess dump / user games ──► python -m dontblunder ingest ──┐
+                                (your machine or a VM)         ▼
+                     browser ──► Vercel (main.py → FastAPI) ──► Postgres (Neon)
+```
+
+## One-time setup
+
+1. **Create the project.** In the Vercel dashboard: *Add New → Project*,
+   import the GitHub repo and pick the branch to deploy. No build settings are
+   needed: Vercel detects the FastAPI `app` in `main.py` and installs the
+   dependencies from `pyproject.toml`.
+2. **Add a database.** In the project: *Storage → Create Database → Neon
+   (Postgres)*, and connect it to the project. This sets `DATABASE_URL` (and
+   related variables) for all environments. The free tier is plenty for a beta:
+   a puzzle with all its move evaluations is a few KB, so 50k puzzles is
+   roughly 200 MB.
+3. **Load puzzles** from your machine, pointing at the same database:
+   ```bash
+   vercel env pull .env.local         # or copy DATABASE_URL from the dashboard
+   export $(grep DATABASE_URL .env.local | xargs)
+   python -m dontblunder load-json data/demo_puzzles.json      # demo set, or:
+   python -m dontblunder ingest lichess_db_standard_rated_2025-09.pgn.zst \
+       --source lichess --require-evals --workers 8 --limit 20000
+   ```
+   The schema is created automatically on first use.
+4. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
+   the deployment URL.
+
+Without `DATABASE_URL` the app refuses to start on Vercel, with a message
+saying so, rather than silently writing to a throwaway SQLite file.
+
+## Notes
+
+* **Connections:** the app opens one Postgres connection per request and
+  closes it afterwards, which suits serverless. Neon's default `DATABASE_URL` is
+  the pooled endpoint; keep it that way for the app. Long ingestion runs can use
+  either.
+* **Concurrency:** rating updates lock the shared time-coefficient row
+  (`SELECT … FOR UPDATE`) so simultaneous attempts don't overwrite each other.
+* **Hobby plan** is for non-commercial use; move to Pro if this becomes a
+  business.
+* **Local development** still uses SQLite by default: `python -m dontblunder serve`.
+  To test against Postgres locally, set `DATABASE_URL`.
