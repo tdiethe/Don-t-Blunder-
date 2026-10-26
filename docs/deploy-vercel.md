@@ -39,7 +39,11 @@ machine or a VM, writing into the same Postgres database.
          --source lichess --require-evals --workers 8 --limit 20000
      ```
    The schema is created automatically on first use.
-4. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
+4. **Contact address.** Add `CONTACT_EMAIL` (e.g. a dedicated mailbox) in
+   *Settings → Environment Variables*. It's shown on `/terms` and `/privacy`,
+   which data-protection law expects you to provide. Without it those pages
+   say an address is coming.
+5. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
 **Checking a deployment:** open `/api/health`, e.g.

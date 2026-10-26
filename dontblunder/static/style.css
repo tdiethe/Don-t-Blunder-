@@ -9,7 +9,7 @@
   --border: #cfd5cb;
   --light: #e8ecd0;      /* light squares */
   --dark: #7a945a;       /* dark squares */
-  --accent: #c2382d;     /* the "??" red */
+  --accent: #D6336C;     /* brand magenta (the "??") */
   --sel: rgba(20, 60, 25, 0.38);
   --pass: #2f7d3b;
   --partial: #b07a12;
@@ -25,7 +25,7 @@
   :root {
     --bg: #121613; --panel: #1b211c; --fg: #e6eae3; --muted: #9aa499; --border: #2e3730;
     --light: #c9d1ac; --dark: #6a8250;
-    --accent: #ef5a4c; --pass: #6cc27a; --partial: #e6b04a; --mistake: #f08a4f; --fail: #ef5a4c;
+    --accent: #e2557f; --pass: #6cc27a; --partial: #e6b04a; --mistake: #f08a4f; --fail: #ef5a4c;
     --button-bg: #e6eae3; --button-fg: #121613;
     color-scheme: dark;
   }
@@ -51,10 +51,9 @@ a { color: inherit; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 8px 16px; padding-block: 14px;
 }
-.logo {
-  font: 800 clamp(1.5rem, 3.6vw, 2rem)/1 var(--font-display); letter-spacing: -0.02em;
-  text-decoration: none; white-space: nowrap;
-}
+.logo { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; }
+.logo .app-icon { width: 44px; height: 44px; flex: none; }
+.logo .wordmark { display: block; height: clamp(22px, 3.4vw, 30px); width: auto; }
 .qq { color: var(--accent); }
 .account { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--muted); font-size: 0.92rem; }
 .account b { color: var(--fg); font: 600 1.15rem var(--font-data); }
@@ -209,3 +208,15 @@ tr.you td { font-weight: 700; }
 footer { color: var(--muted); font-size: 0.85rem; margin-top: 28px; padding-bottom: 28px; max-width: 1080px; }
 footer p { margin: 4px 0; max-width: 72ch; }
 @media (prefers-reduced-motion: reduce) { #clock-bar { transition: none; } }
+
+/* --- Terms / privacy --- */
+.legal { max-width: 760px; padding-bottom: 16px; }
+.legal h1 { font: 800 clamp(2rem, 6vw, 3rem)/1 var(--font-display); letter-spacing: -0.03em; margin: 12px 0 6px; }
+.legal h2 { font: 700 1.3rem/1.25 var(--font-display); margin: 28px 0 8px; }
+.legal h3 { font: 600 1rem var(--font-body); margin: 16px 0 4px; }
+.legal p, .legal li { max-width: 68ch; }
+.legal ul { padding-left: 1.2em; }
+.legal li { margin: 4px 0; }
+.legal code { font: 500 0.9em var(--font-data); }
+.legal .updated { color: var(--muted); margin-top: 0; }
+button.danger { background: var(--fail); color: #fff; }

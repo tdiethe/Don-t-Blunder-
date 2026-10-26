@@ -15,9 +15,11 @@ const LOGIN_ERRORS = {
   expired: "That sign-in link expired. Please try again.",
   failed: "Sign-in didn't work. Please try again, or play as a guest.",
 };
-const err = new URLSearchParams(location.search).get("login_error");
-if (err) {
-  $("login-error").textContent = LOGIN_ERRORS[err] || LOGIN_ERRORS.failed;
+const params = new URLSearchParams(location.search);
+const err = params.get("login_error");
+if (err || params.has("deleted")) {
+  $("login-error").textContent = err ? LOGIN_ERRORS[err] || LOGIN_ERRORS.failed
+    : "Your data has been deleted.";
   $("login-error").hidden = false;
 }
 

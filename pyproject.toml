@@ -18,7 +18,7 @@ dev = ["pytest>=8", "httpx>=0.27"]
 packages = ["dontblunder"]
 
 [tool.setuptools.package-data]
-dontblunder = ["static/*", "demo_puzzles.json"]
+dontblunder = ["static/*", "static/brand/*", "static/fonts/*", "demo_puzzles.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
