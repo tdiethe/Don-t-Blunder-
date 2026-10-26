@@ -23,12 +23,26 @@ from . import trueskill
 DEFAULT_SQLITE = Path(os.environ.get("DONTBLUNDER_DB", "data/dontblunder.sqlite3"))
 
 
-def default_target() -> str:
-    return (
-        os.environ.get("DATABASE_URL")
-        or os.environ.get("POSTGRES_URL")
-        or str(DEFAULT_SQLITE)
+def postgres_url_from_env() -> str | None:
+    """A Postgres URL from the environment, if any.
+
+    DATABASE_URL or POSTGRES_URL, or the same names with a prefix (Vercel's
+    storage integrations can add one, e.g. STORAGE_DATABASE_URL). Pooled URLs
+    are preferred over UNPOOLED / NON_POOLING ones.
+    """
+    for key in ("DATABASE_URL", "POSTGRES_URL"):
+        if is_postgres(os.environ.get(key, "")):
+            return os.environ[key]
+    candidates = sorted(
+        (k for k, v in os.environ.items()
+         if k.endswith(("DATABASE_URL", "POSTGRES_URL")) and is_postgres(v)),
+        key=lambda k: ("UNPOOLED" in k or "NON_POOLING" in k, k),
     )
+    return os.environ[candidates[0]] if candidates else None
+
+
+def default_target() -> str:
+    return postgres_url_from_env() or os.environ.get("DATABASE_URL") or str(DEFAULT_SQLITE)
 
 
 def is_postgres(target: str) -> bool:

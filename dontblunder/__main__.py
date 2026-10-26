@@ -12,13 +12,7 @@ from pathlib import Path
 
 from . import db
 from .ingest import IngestOptions, ingest_texts, iter_game_texts, open_text
-
-POSITION_FIELDS = (
-    "epd fen blunder_uci blunder_san blunder_loss best_win n_legal n_ok source game_url ply "
-    "white black mover_elo time_control clock_seconds occurrences engine_depth"
-).split()
-MOVE_FIELDS = "uci san cp mate win loss".split()
-
+from .puzzles_json import DEMO_PUZZLES, export_puzzles, load_puzzles
 
 def _opts(args, source: str) -> IngestOptions:
     return IngestOptions(
@@ -94,33 +88,13 @@ def cmd_demo(args) -> None:
 
 
 def cmd_export(args) -> None:
-    conn = db.connect(args.db)
-    out = []
-    for p in conn.execute("SELECT * FROM positions ORDER BY id"):
-        moves = conn.execute("SELECT * FROM position_moves WHERE position_id = ?", (p["id"],))
-        out.append({**{k: p[k] for k in POSITION_FIELDS},
-                    "moves": [{k: m[k] for k in MOVE_FIELDS} for m in moves]})
+    out = export_puzzles(db.connect(args.db))
     Path(args.out).write_text(json.dumps(out, indent=1))
     print(f"exported {len(out)} positions to {args.out}")
 
 
 def cmd_load(args) -> None:
-    conn = db.connect(args.db)
-    n = 0
-    for p in json.loads(Path(args.file).read_text()):
-        if conn.execute("SELECT 1 FROM positions WHERE epd = ?", (p["epd"],)).fetchone():
-            continue
-        cols = ",".join(POSITION_FIELDS)
-        pid = conn.execute(
-            f"INSERT INTO positions ({cols}) VALUES ({','.join('?' * len(POSITION_FIELDS))}) RETURNING id",
-            [p[k] for k in POSITION_FIELDS],
-        ).fetchone()["id"]
-        conn.executemany(
-            "INSERT INTO position_moves (position_id, uci, san, cp, mate, win, loss) VALUES (?,?,?,?,?,?,?)",
-            [(pid, *(m[k] for k in MOVE_FIELDS)) for m in p["moves"]],
-        )
-        n += 1
-    conn.commit()
+    n = load_puzzles(db.connect(args.db), json.loads(Path(args.file).read_text()))
     print(f"loaded {n} positions")
 
 
@@ -187,7 +161,8 @@ def main(argv: list[str] | None = None) -> None:
     sp.set_defaults(func=cmd_export)
 
     sp = sub.add_parser("load-json", help="load puzzles from export-json output")
-    sp.add_argument("file")
+    sp.add_argument("file", nargs="?", default=str(DEMO_PUZZLES),
+                    help="JSON file (default: the bundled demo puzzles)")
     sp.set_defaults(func=cmd_load)
 
     sp = sub.add_parser("serve", help="run the web app")

@@ -78,7 +78,7 @@ async function loadNext() {
   try {
     puzzle = await api("/api/puzzle/next");
   } catch (err) {
-    $("prompt").innerHTML = `<h2>No puzzles</h2><p>${err.message}</p>`;
+    $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${err.message}</p>`;
     return;
   }
   board.set(puzzle.fen, puzzle.legal);

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 from pathlib import Path
@@ -12,10 +13,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import db, service, timemodel, trueskill
+from .puzzles_json import seed_demo_if_empty
 from .grading import classify
 from .trueskill import Rating
 
 STATIC = Path(__file__).parent / "static"
+log = logging.getLogger("dontblunder")
+
+NO_DATABASE = (
+    "No database is configured. On Vercel, connect a Postgres database (Storage → "
+    "Neon) so the project has a DATABASE_URL environment variable, then redeploy."
+)
 COOKIE = "dbuid"
 
 
@@ -33,8 +41,9 @@ def rating_json(r: Rating) -> dict:
 def create_app(target: str | os.PathLike | None = None) -> FastAPI:
     """``target``: SQLite path or postgres:// URL (default: $DATABASE_URL or local SQLite)."""
     target = str(target) if target is not None else db.default_target()
-    if os.environ.get("VERCEL") and not db.is_postgres(target):
-        raise RuntimeError("On Vercel, set DATABASE_URL to a Postgres database (e.g. Neon)")
+    # On Vercel the filesystem doesn't persist, so SQLite isn't an option. Rather
+    # than crash at startup (an opaque error page), serve the page and explain.
+    config_error = NO_DATABASE if os.environ.get("VERCEL") and not db.is_postgres(target) else None
     app = FastAPI(title="Don't Blunder??")
 
     # The database is first touched on the first request, not at import, so
@@ -45,14 +54,25 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
     lock = threading.Lock()
 
     def ensure_ready() -> None:
+        if config_error:
+            raise HTTPException(503, config_error)
         with lock:
-            if not state["ready"]:
+            if state["ready"]:
+                return
+            try:
                 first = db.connect(target)  # creates/migrates the schema
-                if first.dialect == "sqlite":
-                    state["shared"] = first
-                else:
-                    first.close()
-                state["ready"] = True
+                seed_demo_if_empty(first)  # only with SEED_DEMO=1 and no puzzles yet
+            except Exception as e:  # retried on the next request
+                log.exception("database setup failed")
+                raise HTTPException(
+                    503, f"Couldn't connect to the database ({type(e).__name__}). "
+                         "Check the database is running and DATABASE_URL is correct."
+                ) from e
+            if first.dialect == "sqlite":
+                state["shared"] = first
+            else:
+                first.close()
+            state["ready"] = True
 
     def get_conn():
         ensure_ready()
@@ -75,6 +95,33 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
     def user_json(user) -> dict:
         return {"rating": rating_json(Rating(user["mu"], user["sigma"])),
                 "attempts": user["attempts"], "passes": user["passes"]}
+
+    @app.get("/api/health")
+    def health():
+        """Deployment status, safe to share: never includes the database URL."""
+        info = {
+            "database": "postgres" if db.is_postgres(target) else ("none" if config_error else "sqlite"),
+            "seed_demo": os.environ.get("SEED_DEMO", "").lower() in ("1", "true", "yes"),
+            "ok": False, "positions": None, "error": config_error,
+        }
+        if config_error:
+            return info
+        try:
+            ensure_ready()
+            conn = state["shared"] or db.connect(target, init=False)
+            try:
+                info["positions"] = conn.execute(
+                    "SELECT COUNT(*) AS n FROM positions").fetchone()["n"]
+            finally:
+                if conn is not state["shared"]:
+                    conn.close()
+            info["ok"] = True
+        except HTTPException as e:
+            info["error"] = e.detail
+        except Exception as e:
+            log.exception("health check failed")
+            info["error"] = type(e).__name__
+        return info
 
     @app.get("/api/me")
     def me(user=Depends(current_user)):

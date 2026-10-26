@@ -14,7 +14,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev,lichess-db]'
 
 # Option A: load the bundled (synthetic) demo puzzles, no engine needed
-python -m dontblunder load-json data/demo_puzzles.json
+python -m dontblunder load-json
 
 # Option B: build puzzles from real games (needs Stockfish on PATH or $STOCKFISH_PATH)
 python -m dontblunder lichess <username> --max 300
@@ -30,7 +30,7 @@ By default everything uses a local SQLite file. Set `DATABASE_URL` (or pass
 `--db`) to a `postgres://` URL to use Postgres instead, as on Vercel: see
 [docs/deploy-vercel.md](docs/deploy-vercel.md).
 
-The bundled `data/demo_puzzles.json` comes from weak Stockfish self-play
+The bundled `dontblunder/demo_puzzles.json` comes from weak Stockfish self-play
 (`python -m dontblunder demo`). It's only there so you can try the app without
 downloading anything. Real puzzles should come from human games.
 

@@ -22,20 +22,30 @@ machine or a VM, writing into the same Postgres database.
    related variables) for all environments. The free tier is plenty for a beta:
    a puzzle with all its move evaluations is a few KB, so 50k puzzles is
    roughly 200 MB.
-3. **Load puzzles** from your machine, pointing at the same database:
-   ```bash
-   vercel env pull .env.local         # or copy DATABASE_URL from the dashboard
-   export $(grep DATABASE_URL .env.local | xargs)
-   python -m dontblunder load-json data/demo_puzzles.json      # demo set, or:
-   python -m dontblunder ingest lichess_db_standard_rated_2025-09.pgn.zst \
-       --source lichess --require-evals --workers 8 --limit 20000
-   ```
+3. **Load puzzles.** Either:
+   * **No computer needed (demo puzzles):** in *Settings → Environment
+     Variables*, add `SEED_DEMO` = `1`. On its first request, the app loads the
+     50 bundled demo puzzles into the database if it has no puzzles yet. It
+     never adds them to a database that already has puzzles, so you can leave
+     it set.
+   * **Real puzzles, from your machine,** pointing at the same database:
+     ```bash
+     vercel env pull .env.local         # or copy DATABASE_URL from the dashboard
+     export $(grep DATABASE_URL .env.local | xargs)
+     python -m dontblunder load-json    # the demo set, or mine real games:
+     python -m dontblunder ingest lichess_db_standard_rated_2025-09.pgn.zst \
+         --source lichess --require-evals --workers 8 --limit 20000
+     ```
    The schema is created automatically on first use.
 4. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
-Without `DATABASE_URL` the app refuses to start on Vercel, with a message
-saying so, rather than silently writing to a throwaway SQLite file.
+**Checking a deployment:** open `/api/health`, e.g.
+`https://don-t-blunder.vercel.app/api/health`. It reports whether a database
+is configured and reachable, how many puzzles it has, and whether `SEED_DEMO`
+is on. It never shows the database URL. Without a database the site still loads
+but explains what's missing, rather than using a throwaway SQLite file. Database
+variables with a prefix (e.g. `STORAGE_DATABASE_URL`) are picked up too.
 
 ## Notes
 
