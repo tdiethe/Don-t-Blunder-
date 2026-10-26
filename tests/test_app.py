@@ -97,3 +97,20 @@ def test_errors(client):
 
 def test_index_served(client):
     assert "Don't Blunder" in client.get("/").text
+
+
+def test_seed_demo_fills_only_an_empty_database(db_target, monkeypatch):
+    def positions(client):
+        return client.get("/api/stats").json()["positions"]
+
+    assert positions(TestClient(create_app(db_target))) == 0  # off by default
+    monkeypatch.setenv("SEED_DEMO", "1")
+    assert positions(TestClient(create_app(db_target))) == 50
+    assert positions(TestClient(create_app(db_target))) == 50  # not loaded twice
+    p = TestClient(create_app(db_target)).get("/api/puzzle/next").json()
+    assert p["legal"] and p["time_limit"]
+
+
+def test_seed_demo_leaves_real_puzzles_alone(client, monkeypatch):
+    monkeypatch.setenv("SEED_DEMO", "1")
+    assert TestClient(client.app).get("/api/stats").json()["positions"] == 1

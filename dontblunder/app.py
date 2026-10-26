@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import db, service, timemodel, trueskill
+from .puzzles_json import seed_demo_if_empty
 from .grading import classify
 from .trueskill import Rating
 
@@ -48,6 +49,7 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
         with lock:
             if not state["ready"]:
                 first = db.connect(target)  # creates/migrates the schema
+                seed_demo_if_empty(first)  # only with SEED_DEMO=1 and no puzzles yet
                 if first.dialect == "sqlite":
                     state["shared"] = first
                 else:

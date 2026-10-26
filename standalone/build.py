@@ -1,6 +1,6 @@
 """Assemble the single-file, serverless Don't Blunder?? page (published as a claude.ai artifact).
 
-The page embeds data/demo_puzzles.json and dontblunder/static/board.js, and app.js is a
+The page embeds dontblunder/demo_puzzles.json and dontblunder/static/board.js, and app.js is a
 browser port of trueskill/grading/timemodel/service. Usage: python standalone/build.py [out.html]
 """
 import hashlib
@@ -13,7 +13,7 @@ repo = here.parent
 out = Path(sys.argv[1]) if len(sys.argv) > 1 else here / "dont-blunder.html"
 
 puzzles = []
-for p in json.loads((repo / "data/demo_puzzles.json").read_text()):
+for p in json.loads((repo / "dontblunder/demo_puzzles.json").read_text()):
     moves = sorted(p["moves"], key=lambda m: (m["loss"], -m["win"]))
     puzzles.append({
         "id": hashlib.sha1(p["epd"].encode()).hexdigest()[:12],
