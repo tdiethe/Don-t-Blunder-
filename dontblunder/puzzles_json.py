@@ -53,6 +53,19 @@ def load_puzzles(conn: Connection, puzzles: list[dict]) -> int:
     return n
 
 
+def delete_source(conn: Connection, source: str) -> int:
+    """Delete all puzzles from ``source`` (e.g. "demo"), with their attempts.
+
+    Players keep their ratings: those already absorbed what the attempts taught.
+    """
+    ids = "SELECT id FROM positions WHERE source = ?"
+    conn.execute(f"DELETE FROM attempts WHERE position_id IN ({ids})", (source,))
+    conn.execute(f"DELETE FROM issues WHERE position_id IN ({ids})", (source,))
+    n = conn.execute("DELETE FROM positions WHERE source = ? RETURNING id", (source,)).fetchall()
+    conn.commit()
+    return len(n)
+
+
 def seed_demo_if_empty(conn: Connection) -> int:
     """With SEED_DEMO=1, load the demo puzzles into an empty database.
 

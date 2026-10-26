@@ -28,7 +28,10 @@ pytest                             # TEST_DATABASE_URL=postgresql://... also tes
 
 By default everything uses a local SQLite file. Set `DATABASE_URL` (or pass
 `--db`) to a `postgres://` URL to use Postgres instead, as on Vercel: see
-[docs/deploy-vercel.md](docs/deploy-vercel.md).
+[docs/deploy-vercel.md](docs/deploy-vercel.md). To fill the hosted database
+with real puzzles from a browser, run the **Mine lichess puzzles** GitHub
+Action: see [docs/mine-puzzles.md](docs/mine-puzzles.md). `ingest` also accepts
+URLs, streaming e.g. a lichess monthly dump without saving it to disk.
 
 The bundled `dontblunder/demo_puzzles.json` comes from weak Stockfish self-play
 (`python -m dontblunder demo`). It's only there so you can try the app without

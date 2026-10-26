@@ -71,19 +71,40 @@ class Candidate:
     drop: float
 
 
+def is_url(path: str | Path) -> bool:
+    return str(path).startswith(("http://", "https://"))
+
+
 def open_text(path: str | Path) -> TextIO:
-    path = Path(path)
-    if path.suffix == ".zst":
+    """Open a PGN file or http(s) URL as text, decompressing .zst/.bz2/.gz.
+
+    URLs are streamed, so a lichess monthly dump (tens of GB) never touches
+    the disk.
+    """
+    if is_url(path):
+        import urllib.parse
+        import urllib.request
+
+        from .fetch import USER_AGENT
+
+        url = str(path)
+        name = urllib.parse.urlparse(url).path
+        raw = urllib.request.urlopen(
+            urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=120
+        )
+    else:
+        name = str(path)
+        raw = Path(path).open("rb")
+    if name.endswith(".zst"):
         import zstandard  # optional dependency, for lichess database dumps
 
-        fh = path.open("rb")
-        reader = zstandard.ZstdDecompressor().stream_reader(fh)
+        reader = zstandard.ZstdDecompressor().stream_reader(raw, closefd=True)
         return io.TextIOWrapper(reader, encoding="utf-8", errors="replace")
-    if path.suffix == ".bz2":
-        return bz2.open(path, "rt", encoding="utf-8", errors="replace")
-    if path.suffix == ".gz":
-        return gzip.open(path, "rt", encoding="utf-8", errors="replace")
-    return path.open("r", encoding="utf-8", errors="replace")
+    if name.endswith(".bz2"):
+        return bz2.open(raw, "rt", encoding="utf-8", errors="replace")
+    if name.endswith(".gz"):
+        return gzip.open(raw, "rt", encoding="utf-8", errors="replace")
+    return io.TextIOWrapper(raw, encoding="utf-8", errors="replace")
 
 
 _EVENT = re.compile(r"^\[Event ")

@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 
 from . import db
-from .ingest import IngestOptions, ingest_texts, iter_game_texts, open_text
-from .puzzles_json import DEMO_PUZZLES, export_puzzles, load_puzzles
+from .ingest import IngestOptions, ingest_texts, is_url, iter_game_texts, open_text
+from .puzzles_json import DEMO_PUZZLES, delete_source, export_puzzles, load_puzzles
 
 def _opts(args, source: str) -> IngestOptions:
     return IngestOptions(
@@ -37,7 +37,7 @@ def cmd_ingest(args) -> None:
     conn = db.connect(args.db)
     for path in args.files:
         print(f"ingesting {path}")
-        key = None if args.no_resume else str(Path(path).resolve())
+        key = None if args.no_resume else (path if is_url(path) else str(Path(path).resolve()))
         with open_text(path) as fh:
             _run(conn, iter_game_texts(fh), args, args.source, checkpoint=key)
 
@@ -98,6 +98,28 @@ def cmd_load(args) -> None:
     print(f"loaded {n} positions")
 
 
+def cmd_stats(args) -> None:
+    conn = db.connect(args.db)
+    rows = conn.execute(
+        "SELECT source, COUNT(*) AS n FROM positions GROUP BY source ORDER BY source").fetchall()
+    out = {"puzzles": {r["source"]: r["n"] for r in rows},
+           "attempts": conn.execute("SELECT COUNT(*) AS n FROM attempts").fetchone()["n"]}
+    if args.source:
+        print(out["puzzles"].get(args.source, 0))
+    else:
+        print(json.dumps(out))
+
+
+def cmd_delete_source(args) -> None:
+    conn = db.connect(args.db)
+    n = conn.execute("SELECT COUNT(*) AS n FROM positions WHERE source = ?",
+                     (args.source,)).fetchone()["n"]
+    if not args.yes:
+        print(f"{n} puzzles have source {args.source!r}; re-run with --yes to delete them")
+        return
+    print(f"deleted {delete_source(conn, args.source)} puzzles with source {args.source!r}")
+
+
 def cmd_serve(args) -> None:
     import uvicorn
 
@@ -127,8 +149,9 @@ def main(argv: list[str] | None = None) -> None:
         sp.add_argument("--min-clock", type=float, help="skip blunders made with < N seconds left")
         sp.add_argument("--limit", type=int, help="stop after adding N puzzles")
 
-    sp = sub.add_parser("ingest", help="mine PGN files (.pgn/.zst/.bz2/.gz) for blunders")
-    sp.add_argument("files", nargs="+")
+    sp = sub.add_parser("ingest", help="mine PGN files or URLs (.pgn/.zst/.bz2/.gz) for blunders")
+    sp.add_argument("files", nargs="+", metavar="FILE_OR_URL",
+                    help="e.g. https://database.lichess.org/standard/lichess_db_standard_rated_2026-09.pgn.zst")
     sp.add_argument("--source", default="pgn", help="label, e.g. lichess or chesscom")
     sp.add_argument("--require-evals", action="store_true",
                     help="only games with [%%eval] comments (fast; for lichess dumps)")
@@ -164,6 +187,16 @@ def main(argv: list[str] | None = None) -> None:
     sp.add_argument("file", nargs="?", default=str(DEMO_PUZZLES),
                     help="JSON file (default: the bundled demo puzzles)")
     sp.set_defaults(func=cmd_load)
+
+    sp = sub.add_parser("stats", help="puzzle counts by source (JSON), or one source's count")
+    sp.add_argument("--source", help="print just this source's puzzle count")
+    sp.set_defaults(func=cmd_stats)
+
+    sp = sub.add_parser("delete-source",
+                        help="delete puzzles from one source (e.g. demo), with their attempts")
+    sp.add_argument("source")
+    sp.add_argument("--yes", action="store_true", help="actually delete")
+    sp.set_defaults(func=cmd_delete_source)
 
     sp = sub.add_parser("serve", help="run the web app")
     sp.add_argument("--host", default="127.0.0.1")
