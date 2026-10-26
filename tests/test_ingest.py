@@ -1,4 +1,5 @@
 import io
+import json
 
 import chess
 import pytest
@@ -13,9 +14,12 @@ from dontblunder.ingest import (
     ingest_texts,
     iter_game_texts,
     iter_games,
+    open_text,
     prefilter,
     store_position,
 )
+
+from dontblunder.puzzles_json import DEMO_PUZZLES
 
 from .conftest import needs_stockfish
 
@@ -168,3 +172,51 @@ def test_parallel_ingest_resumes_from_checkpoint(db_target):
     assert occ == 2  # nothing double-counted across the resume
 
     assert ingest_texts(conn, _texts(), opts, **quiet).games_read == 0  # finished: skipped
+
+
+@needs_stockfish
+def test_ingest_streams_a_compressed_url(tmp_path, db_target):
+    import functools
+    import http.server
+    import threading
+
+    zstandard = pytest.importorskip("zstandard")
+    (tmp_path / "games.pgn.zst").write_bytes(
+        zstandard.ZstdCompressor().compress((FOOLS_MATE + "\n" + SCHOLARS).encode())
+    )
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(tmp_path))
+    handler.log_message = lambda *a: None
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/games.pgn.zst"
+        conn = db.connect(db_target)
+        with open_text(url) as fh:
+            stats = ingest_texts(conn, iter_game_texts(fh), IngestOptions(depth=8), workers=1,
+                                 checkpoint=url, log=lambda *_: None)
+        assert stats.added == 2
+        assert conn.execute("SELECT finished FROM ingest_runs").fetchone()["finished"]
+    finally:
+        server.shutdown()
+
+
+def test_delete_source_removes_puzzles_and_their_attempts(db_target):
+    from fastapi.testclient import TestClient
+
+    from dontblunder.app import create_app
+    from dontblunder.puzzles_json import delete_source, load_puzzles
+
+    conn = db.connect(db_target)
+    demo = json.loads(DEMO_PUZZLES.read_text())[:3]
+    load_puzzles(conn, demo)
+    store_position(conn, _cand(), _moves(48.2), IngestOptions(source="lichess"))
+    conn.commit()
+    client = TestClient(create_app(db_target))
+    for _ in range(4):  # play everything, so attempts reference demo puzzles
+        p = client.get("/api/puzzle/next").json()
+        client.post(f"/api/puzzle/{p['id']}/attempt", json={"ticket": p["ticket"], "uci": p["legal"][0]})
+    assert delete_source(conn, "demo") == 3
+    rows = conn.execute("SELECT source FROM positions").fetchall()
+    assert [r["source"] for r in rows] == ["lichess"]
+    assert conn.execute("SELECT COUNT(*) AS n FROM attempts").fetchone()["n"] == 1
+    assert client.get("/api/me").json()["attempts"] == 4  # ratings history is kept

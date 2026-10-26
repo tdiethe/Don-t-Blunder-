@@ -8,7 +8,8 @@ HAS_STOCKFISH = bool(
 )
 needs_stockfish = pytest.mark.skipif(not HAS_STOCKFISH, reason="stockfish not installed")
 
-# Set TEST_DATABASE_URL=postgresql://... to also run database tests on Postgres.
+# Set TEST_DATABASE_URL=postgresql://... to also run database tests on Postgres
+# (pointing it at a PgBouncer in transaction mode mimics Neon's pooled endpoint).
 # The tables in that database are dropped before each test.
 PG_URL = os.environ.get("TEST_DATABASE_URL")
 TABLES = "attempts, issues, position_moves, positions, users, model_params, ingest_runs"

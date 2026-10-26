@@ -28,6 +28,8 @@ machine or a VM, writing into the same Postgres database.
      50 bundled demo puzzles into the database if it has no puzzles yet. It
      never adds them to a database that already has puzzles, so you can leave
      it set.
+   * **Real puzzles, from a browser:** run the *Mine lichess puzzles* GitHub
+     Action (see [mine-puzzles.md](mine-puzzles.md)).
    * **Real puzzles, from your machine,** pointing at the same database:
      ```bash
      vercel env pull .env.local         # or copy DATABASE_URL from the dashboard
@@ -51,8 +53,11 @@ variables with a prefix (e.g. `STORAGE_DATABASE_URL`) are picked up too.
 
 * **Connections:** the app opens one Postgres connection per request and
   closes it afterwards, which suits serverless. Neon's default `DATABASE_URL` is
-  the pooled endpoint; keep it that way for the app. Long ingestion runs can use
-  either.
+  the pooled endpoint (PgBouncer in transaction mode); keep it that way for the
+  app. Long ingestion runs can use either. The code avoids features that break
+  behind transaction poolers: one-off setup holds a transaction-scoped advisory
+  lock for one transaction, and there are no server-side prepared statements.
+  The test suite passes through PgBouncer in transaction mode.
 * **Concurrency:** rating updates lock the shared time-coefficient row
   (`SELECT … FOR UPDATE`) so simultaneous attempts don't overwrite each other.
 * **Hobby plan** is for non-commercial use; move to Pro if this becomes a

@@ -185,6 +185,7 @@ class Connection:
     def __init__(self, raw: Any, dialect: str):
         self.raw = raw
         self.dialect = dialect
+        self._setup_depth = 0  # >0 inside setup_lock(): commits are deferred
 
     def _sql(self, sql: str) -> str:
         return sql.replace("?", "%s") if self.dialect == "postgres" else sql
@@ -200,6 +201,8 @@ class Connection:
             self.raw.executemany(sql, seq)
 
     def commit(self) -> None:
+        if self._setup_depth:
+            return  # setup_lock() commits once, at the end
         self.raw.commit()
 
     def rollback(self) -> None:
@@ -210,23 +213,31 @@ class Connection:
 
     @contextmanager
     def setup_lock(self):
-        """Run one-off setup with no other process doing the same (Postgres only).
+        """Run one-off setup (schema, seeding) as one transaction that no other
+        process can run at the same time.
 
-        Session-level advisory locks nest, so setup steps can each take it.
+        On Postgres this takes a transaction-scoped advisory lock and defers all
+        commits to the end. Because the lock and the work stay in a single
+        transaction, this also works through transaction-mode poolers such as
+        Neon's pooled endpoint (PgBouncer), where a session-level lock could land
+        on a different server connection from the work it guards. Nests.
         """
-        if self.dialect != "postgres":
-            yield
-            return
-        self.raw.execute("SELECT pg_advisory_lock(%s)", (SETUP_LOCK_KEY,))
-        self.commit()
+        outer = self._setup_depth == 0
+        if outer:
+            self.raw.commit()  # start from a clean transaction
+            if self.dialect == "postgres":
+                self.raw.execute("SELECT pg_advisory_xact_lock(%s)", (SETUP_LOCK_KEY,))
+        self._setup_depth += 1
         try:
             yield
         except BaseException:
-            self.rollback()
+            self._setup_depth -= 1
+            if outer:
+                self.raw.rollback()
             raise
-        finally:
-            self.raw.execute("SELECT pg_advisory_unlock(%s)", (SETUP_LOCK_KEY,))
-            self.commit()
+        self._setup_depth -= 1
+        if outer:
+            self.raw.commit()  # releases the lock
 
     def _pg_schema_current(self) -> bool:
         n = self.raw.execute(
@@ -252,13 +263,11 @@ class Connection:
             # schema is already current, and serialise it when it isn't.
             with self.setup_lock():
                 if self._pg_schema_current():
-                    self.commit()
                     return
                 self.raw.execute(script)  # no params: psycopg runs multiple statements
                 for table, columns in MIGRATIONS.items():
                     for col in columns:
                         self.raw.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col}")
-                self.commit()
             return
         else:
             self.raw.executescript(script)
@@ -277,7 +286,11 @@ def connect(target: str | os.PathLike | None = None, init: bool = True) -> Conne
         import psycopg  # only needed when using Postgres
         from psycopg.rows import dict_row
 
-        conn = Connection(psycopg.connect(target, row_factory=dict_row), "postgres")
+        # prepare_threshold=None: no server-side prepared statements, which
+        # transaction-mode poolers (e.g. Neon's pooled endpoint) may not support.
+        conn = Connection(
+            psycopg.connect(target, row_factory=dict_row, prepare_threshold=None), "postgres"
+        )
     else:
         if target != ":memory:":
             Path(target).parent.mkdir(parents=True, exist_ok=True)
