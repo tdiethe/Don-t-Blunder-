@@ -1,18 +1,20 @@
-"""FastAPI web app: JSON API + a static single-page frontend."""
+"""FastAPI web app: JSON API, sign-in, and the static frontend (/ and /play)."""
 
 from __future__ import annotations
 
 import logging
 import os
+import secrets
 import threading
+import urllib.parse
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import db, service, timemodel, trueskill
+from . import accounts, auth, db, service, timemodel, trueskill
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
 from .trueskill import Rating
@@ -24,7 +26,19 @@ NO_DATABASE = (
     "No database is configured. On Vercel, connect a Postgres database (Storage → "
     "Neon) so the project has a DATABASE_URL environment variable, then redeploy."
 )
-COOKIE = "dbuid"
+SESSION_COOKIE = "dbs"  # random session token (see accounts.sessions)
+LEGACY_COOKIE = "dbuid"  # older versions stored the user id directly
+OAUTH_COOKIE = "dboauth"  # provider|state|PKCE verifier|next, during sign-in
+YEAR = 365 * 86400
+
+
+def public_base(request: Request) -> str:
+    """The site's external URL (for OAuth redirect URIs), honouring proxies."""
+    if os.environ.get("PUBLIC_URL"):
+        return os.environ["PUBLIC_URL"].rstrip("/")
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
 
 
 class AttemptIn(BaseModel):
@@ -38,9 +52,12 @@ def rating_json(r: Rating) -> dict:
             "provisional": r.sigma > 4.0}
 
 
-def create_app(target: str | os.PathLike | None = None) -> FastAPI:
-    """``target``: SQLite path or postgres:// URL (default: $DATABASE_URL or local SQLite)."""
+def create_app(target: str | os.PathLike | None = None,
+               providers: dict[str, auth.Provider] | None = None) -> FastAPI:
+    """``target``: SQLite path or postgres:// URL (default: $DATABASE_URL or local SQLite).
+    ``providers``: sign-in providers (default: from the environment, see auth.py)."""
     target = str(target) if target is not None else db.default_target()
+    providers = auth.providers_from_env() if providers is None else providers
     # On Vercel the filesystem doesn't persist, so SQLite isn't an option. Rather
     # than crash at startup (an opaque error page), serve the page and explain.
     config_error = NO_DATABASE if os.environ.get("VERCEL") and not db.is_postgres(target) else None
@@ -87,16 +104,42 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
         finally:
             conn.close()
 
-    def current_user(request: Request, response: Response, conn=Depends(get_conn)):
-        user = service.get_or_create_user(conn, request.cookies.get(COOKIE))
-        if request.cookies.get(COOKIE) != user["id"]:
-            response.set_cookie(COOKIE, user["id"], max_age=10 * 365 * 86400, samesite="lax",
-                                httponly=True)
+    def set_session_cookie(response: Response, request: Request, token: str) -> None:
+        response.set_cookie(SESSION_COOKIE, token, max_age=YEAR, samesite="lax", httponly=True,
+                            secure=public_base(request).startswith("https"))
+
+    def resolve_user(request: Request, response: Response, conn, create: bool) -> dict | None:
+        """The browser's user: from its session, else a legacy id cookie (migrated
+        to a session), else a new guest if ``create``."""
+        user = accounts.session_user(conn, request.cookies.get(SESSION_COOKIE))
+        if user:
+            return user
+        legacy = request.cookies.get(LEGACY_COOKIE)
+        user = accounts.get_user(conn, legacy) if legacy else None
+        if user is None:
+            if not create:
+                return None
+            user = accounts.new_user(conn)
+        set_session_cookie(response, request, accounts.start_session(conn, user["id"]))
+        if legacy:
+            response.delete_cookie(LEGACY_COOKIE)
         return user
 
-    def user_json(user) -> dict:
-        return {"rating": rating_json(Rating(user["mu"], user["sigma"])),
-                "attempts": user["attempts"], "passes": user["passes"]}
+    def current_user(request: Request, response: Response, conn=Depends(get_conn)):
+        return resolve_user(request, response, conn, create=True)
+
+    def optional_user(request: Request, response: Response, conn=Depends(get_conn)):
+        return resolve_user(request, response, conn, create=False)
+
+    def user_json(user, conn=None) -> dict:
+        out = {"rating": rating_json(Rating(user["mu"], user["sigma"])),
+               "attempts": user["attempts"], "passes": user["passes"]}
+        if conn is not None:
+            ids = accounts.identities(conn, user["id"])
+            out.update(name=user["name"], signed_in=bool(ids),
+                       accounts=[{"provider": i["provider"], "username": i["username"]}
+                                 for i in ids])
+        return out
 
     @app.get("/api/health")
     def health():
@@ -126,8 +169,74 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
         return info
 
     @app.get("/api/me")
-    def me(user=Depends(current_user)):
-        return user_json(user)
+    def me(user=Depends(optional_user), conn=Depends(get_conn)):
+        """The current player, or ``{"user": null}`` before they've played or signed in."""
+        return {"user": user_json(user, conn) if user else None}
+
+    # --- Sign-in ---------------------------------------------------------------
+
+    @app.get("/api/auth/providers")
+    def auth_providers():
+        return [{"key": p.key, "label": p.label} for p in providers.values()]
+
+    def redirect_uri(request: Request, key: str) -> str:
+        return f"{public_base(request)}/auth/{key}/callback"
+
+    @app.get("/auth/{key}/login")
+    def login(key: str, request: Request, next: str | None = None):
+        p = providers.get(key)
+        if p is None:
+            raise HTTPException(404, "Unknown sign-in provider")
+        state_token, verifier = secrets.token_urlsafe(16), auth.new_verifier()
+        resp = RedirectResponse(
+            auth.authorize_redirect(p, redirect_uri(request, key), state_token, verifier), 302)
+        value = "|".join([key, state_token, verifier, urllib.parse.quote(auth.safe_next(next), safe="")])
+        resp.set_cookie(OAUTH_COOKIE, value, max_age=600, path="/auth", samesite="lax",
+                        httponly=True, secure=public_base(request).startswith("https"))
+        return resp
+
+    @app.get("/auth/{key}/callback")
+    def callback(key: str, request: Request, code: str | None = None,
+                 state: str | None = None, error: str | None = None, conn=Depends(get_conn)):
+        def fail(reason: str) -> RedirectResponse:
+            resp = RedirectResponse(f"/?login_error={reason}", 303)
+            resp.delete_cookie(OAUTH_COOKIE, path="/auth")
+            return resp
+
+        parts = request.cookies.get(OAUTH_COOKIE, "").split("|")
+        p = providers.get(key)
+        if (p is None or len(parts) != 4 or parts[0] != key or not state
+                or not secrets.compare_digest(parts[1], state)):
+            return fail("expired")
+        if error or not code:
+            return fail("cancelled")
+        tokens: dict = {}
+        try:
+            tokens = auth.exchange_code(p, code, redirect_uri(request, key), parts[2])
+            profile = p.profile(p, tokens)
+        except Exception:
+            log.exception("%s sign-in failed", key)
+            return fail("failed")
+        finally:
+            if p.revoke and tokens.get("access_token"):
+                p.revoke(p, tokens["access_token"])
+
+        current = resolve_user(request, Response(), conn, create=False)
+        user_id = accounts.sign_in(conn, key, profile, current)
+        accounts.end_session(conn, request.cookies.get(SESSION_COOKIE))
+        resp = RedirectResponse(urllib.parse.unquote(parts[3]), 303)
+        set_session_cookie(resp, request, accounts.start_session(conn, user_id))
+        resp.delete_cookie(OAUTH_COOKIE, path="/auth")
+        resp.delete_cookie(LEGACY_COOKIE)
+        return resp
+
+    @app.post("/auth/logout")
+    def logout(request: Request, conn=Depends(get_conn)):
+        accounts.end_session(conn, request.cookies.get(SESSION_COOKIE))
+        resp = RedirectResponse("/", 303)
+        resp.delete_cookie(SESSION_COOKIE)
+        resp.delete_cookie(LEGACY_COOKIE)
+        return resp
 
     @app.get("/api/stats")
     def stats(conn=Depends(get_conn)):
@@ -160,7 +269,7 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
             "rating": rating_json(Rating(pos["mu"], pos["sigma"])),
             "attempts": pos["attempts"],
             "passes": pos["passes"],
-            "me": user_json(user),
+            "me": user_json(user, conn),
         }
 
     @app.post("/api/puzzle/{position_id}/attempt")
@@ -205,8 +314,12 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
         }
 
     @app.get("/")
-    def index():
+    def landing():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/play")
+    def play():
+        return FileResponse(STATIC / "play.html")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

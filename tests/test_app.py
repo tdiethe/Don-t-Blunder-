@@ -50,14 +50,14 @@ def test_puzzle_flow(client):
     assert not r["time"]["timed_out"]
     assert r["time"]["scored_at"] == timemodel.PASS_TIME_FLOOR  # fast solve, floored
 
-    me = client.get("/api/me").json()
+    me = client.get("/api/me").json()["user"]
     assert me["attempts"] == 1 and me["passes"] == 1
 
     assert attempt(client, p, "g2g4").status_code == 409  # ticket already used
     p2 = client.get("/api/puzzle/next").json()  # only one puzzle: replayed
     again = attempt(client, p2, "g2g4").json()
     assert again["outcome"] == "fail" and not again["rated"]
-    assert client.get("/api/me").json()["attempts"] == 1
+    assert client.get("/api/me").json()["user"]["attempts"] == 1
     assert client.get("/api/model").json()["gamma"]["n"] == 1
 
 

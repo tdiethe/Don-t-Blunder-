@@ -36,17 +36,6 @@ class AttemptResult:
     gamma_after: Rating
 
 
-def get_or_create_user(conn: Connection, user_id: str | None) -> dict:
-    if user_id:
-        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-        if row:
-            return row
-    user_id = uuid.uuid4().hex
-    conn.execute("INSERT INTO users (id) VALUES (?)", (user_id,))
-    conn.commit()
-    return conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-
-
 def pick_puzzle(
     conn: Connection, user: dict, rng: random.Random | None = None
 ) -> dict | None:
