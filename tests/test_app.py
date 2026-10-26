@@ -179,3 +179,19 @@ def test_concurrent_cold_starts_share_one_setup(db_target, monkeypatch):
     [t.join() for t in threads]
     assert not errors and statuses == [200] * 16
     assert TestClient(create_app(db_target)).get("/api/stats").json()["positions"] == 50
+
+
+def test_brand_icons_are_served(client):
+    for page in ("/", "/play"):
+        html = client.get(page).text
+        assert '/static/brand/app-icon-192.png' in html and 'rel="manifest"' in html
+    icon = client.get("/static/brand/app-icon-192.png")
+    assert icon.status_code == 200 and icon.headers["content-type"] == "image/png"
+    assert icon.content[16:24] == (192).to_bytes(4, "big") * 2  # PNG IHDR: 192 x 192
+    assert client.get("/favicon.ico").status_code == 200
+    m = client.get("/manifest.webmanifest")
+    assert m.headers["content-type"].startswith("application/manifest+json")
+    assert {"src": "/static/brand/app-icon-192.png", "sizes": "192x192",
+            "type": "image/png"} in m.json()["icons"]
+    for i in m.json()["icons"]:
+        assert client.get(i["src"]).status_code == 200

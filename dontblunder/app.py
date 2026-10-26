@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import mimetypes
 import os
 import secrets
 import threading
@@ -20,6 +21,7 @@ from .grading import classify
 from .trueskill import Rating
 
 STATIC = Path(__file__).parent / "static"
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 log = logging.getLogger("dontblunder")
 
 NO_DATABASE = (
@@ -320,6 +322,16 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/play")
     def play():
         return FileResponse(STATIC / "play.html")
+
+    # Browsers and home-screen installs look for these at the site root.
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return FileResponse(STATIC / "brand" / "favicon.ico")
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    def manifest():
+        return FileResponse(STATIC / "manifest.webmanifest",
+                            media_type="application/manifest+json")
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app
