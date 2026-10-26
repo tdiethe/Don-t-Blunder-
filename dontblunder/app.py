@@ -60,8 +60,10 @@ def create_app(target: str | os.PathLike | None = None) -> FastAPI:
             if state["ready"]:
                 return
             try:
-                first = db.connect(target)  # creates/migrates the schema
-                seed_demo_if_empty(first)  # only with SEED_DEMO=1 and no puzzles yet
+                first = db.connect(target, init=False)
+                with first.setup_lock():  # one instance at a time (Postgres)
+                    first.init_schema()  # creates/migrates the schema if needed
+                    seed_demo_if_empty(first)  # only with SEED_DEMO=1 and no puzzles yet
             except Exception as e:  # retried on the next request
                 log.exception("database setup failed")
                 raise HTTPException(
