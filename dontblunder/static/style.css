@@ -208,3 +208,15 @@ tr.you td { font-weight: 700; }
 footer { color: var(--muted); font-size: 0.85rem; margin-top: 28px; padding-bottom: 28px; max-width: 1080px; }
 footer p { margin: 4px 0; max-width: 72ch; }
 @media (prefers-reduced-motion: reduce) { #clock-bar { transition: none; } }
+
+/* --- Terms / privacy --- */
+.legal { max-width: 760px; padding-bottom: 16px; }
+.legal h1 { font: 800 clamp(2rem, 6vw, 3rem)/1 var(--font-display); letter-spacing: -0.03em; margin: 12px 0 6px; }
+.legal h2 { font: 700 1.3rem/1.25 var(--font-display); margin: 28px 0 8px; }
+.legal h3 { font: 600 1rem var(--font-body); margin: 16px 0 4px; }
+.legal p, .legal li { max-width: 68ch; }
+.legal ul { padding-left: 1.2em; }
+.legal li { margin: 4px 0; }
+.legal code { font: 500 0.9em var(--font-data); }
+.legal .updated { color: var(--muted); margin-top: 0; }
+button.danger { background: var(--fail); color: #fff; }

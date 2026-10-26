@@ -1,4 +1,5 @@
 import os
+import re
 import time
 
 import pytest
@@ -195,3 +196,41 @@ def test_brand_icons_are_served(client):
             "type": "image/png"} in m.json()["icons"]
     for i in m.json()["icons"]:
         assert client.get(i["src"]).status_code == 200
+
+
+def test_legal_pages(client, monkeypatch):
+    monkeypatch.delenv("CONTACT_EMAIL", raising=False)
+    for page in ("/terms", "/privacy"):
+        r = client.get(page)
+        assert r.status_code == 200 and "{{CONTACT}}" not in r.text and "mailto:" not in r.text
+    assert "England and Wales" in client.get("/terms").text
+    monkeypatch.setenv("CONTACT_EMAIL", "hello@example.org")
+    assert '<a href="mailto:hello@example.org">' in client.get("/privacy").text
+    for page in ("/", "/play"):
+        assert 'href="/privacy"' in client.get(page).text
+
+
+def test_fonts_are_self_hosted(client):
+    for page in ("/", "/play", "/terms", "/privacy"):
+        assert "googleapis" not in client.get(page).text
+    css = client.get("/static/fonts/fonts.css").text
+    for url in set(re.findall(r"url\((/static/fonts/[^)]+)\)", css)):
+        r = client.get(url)
+        assert r.status_code == 200 and r.content[:4] == b"wOF2"
+
+
+def test_delete_my_data(client, db_target):
+    p = client.get("/api/puzzle/next").json()
+    attempt(client, p, "e2e4")
+    client.get("/api/puzzle/next")  # leaves an open issue too
+    assert client.get("/api/me").json()["user"]["attempts"] == 1
+    r = client.post("/account/delete", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/?deleted=1"
+    assert client.get("/api/me").json()["user"] is None
+    conn = db.connect(db_target)
+    for table in ("users", "sessions", "attempts", "issues", "identities"):
+        assert conn.execute(f"SELECT COUNT(*) AS n FROM {table}").fetchone()["n"] == 0, table
+    assert conn.execute("SELECT attempts FROM positions").fetchone()["attempts"] == 1
+    conn.close()
+    # Without an account it's a harmless no-op.
+    assert TestClient(client.app).post("/account/delete", follow_redirects=False).status_code == 303

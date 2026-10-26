@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Don't Blunder??</title>
   <meta name="description" content="Chess training from real blunders: find a move that doesn't throw the game away.">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
@@ -37,6 +36,8 @@
         <p id="login-error" class="notice" hidden></p>
         <div id="sign-in" class="cta"></div>
         <p id="cta-note" class="cta-note"></p>
+        <p class="cta-note">By playing or signing in you agree to the <a href="/terms">terms</a>
+          and <a href="/privacy">privacy policy</a>.</p>
       </div>
       <figure class="example">
         <div class="board-wrap"><div id="board" class="board" aria-label="Example position"></div></div>
@@ -67,6 +68,7 @@
   <footer>
     <p>Positions come from the lichess open database (CC0). Signing in keeps your rating across
       devices; we only read your public profile.</p>
+    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
   </footer>
 
   <script src="/static/pieces.js"></script>

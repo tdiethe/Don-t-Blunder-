@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Privacy · Don't Blunder??</title>
+  <meta name="description" content="How Don't Blunder?? handles your data.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <nav class="account"><a href="/play">Play</a></nav>
+  </header>
+
+  <main class="legal">
+  <h1>Privacy policy</h1>
+  <p class="updated">Last updated 26 October 2026</p>
+
+  <p>This policy explains what personal data Don't Blunder?? ("we") collects, why, and what you
+    can do about it. We are the controller of this data under the UK General Data Protection
+    Regulation (UK GDPR) and the Data Protection Act 2018. We collect as little as we can:
+    there are no ads, no analytics or tracking scripts, and we don't sell or share your data
+    for marketing.</p>
+
+  <h2>What we collect</h2>
+  <h3>When you play</h3>
+  <ul>
+    <li>A random identifier for you and a random session token, so the site can remember your
+      rating between visits.</li>
+    <li>Your attempts: which position, the move you played, how long you took and the result,
+      plus your current rating.</li>
+  </ul>
+  <h3>When you sign in</h3>
+  <p>We use the provider you choose only to confirm who you are. We store:</p>
+  <ul>
+    <li><b>Lichess:</b> your Lichess user id, username and current puzzle/game ratings. We ask for
+      no extra permissions, and we discard the access token straight after reading your
+      profile.</li>
+    <li><b>Google:</b> your Google account id and the name on your profile. We don't ask for your
+      email address or anything else.</li>
+    <li><b>Chess.com:</b> your Chess.com account id and username.</li>
+  </ul>
+  <h3>Technical data</h3>
+  <p>Like any website, our hosting provider receives your IP address, browser type and the pages
+    you request. These logs are used to run and protect the service and are kept for a short
+    period only. We don't use them to profile you.</p>
+  <h3>In the positions themselves</h3>
+  <p>Positions come from the lichess open database (published under CC0). The game details we
+    show can include the players' lichess usernames and ratings, and a link to the game. If
+    you'd like a game of yours removed, contact us and we'll take it out.</p>
+
+  <h2>Cookies and local storage</h2>
+  <p>We only use what's strictly necessary, so we don't ask for cookie consent:</p>
+  <ul>
+    <li><code>dbs</code>: your session token, so you stay signed in or keep your guest rating.
+      Lasts up to a year.</li>
+    <li><code>dboauth</code>: holds security values while you sign in. Lasts 10 minutes.</li>
+    <li>Your browser's local storage remembers your chosen piece set. It never leaves your
+      device.</li>
+  </ul>
+
+  <h2>Why we use it (legal basis)</h2>
+  <ul>
+    <li>Running your account, ratings and puzzle choice: to provide the service you asked for
+      (contract).</li>
+    <li>Improving the rating model with aggregated attempt data, keeping the service secure
+      and preventing abuse: our legitimate interests in running a fair, working service.</li>
+  </ul>
+
+  <h2>Who processes it</h2>
+  <ul>
+    <li><b>Vercel</b> hosts the website.</li>
+    <li><b>Neon</b> hosts the database.</li>
+    <li>The sign-in provider you choose (<b>Lichess</b>, <b>Google</b> or <b>Chess.com</b>) when you
+      sign in.</li>
+  </ul>
+  <p>These providers may process data outside the UK, including in the United States. Where they
+    do, the transfer is covered by the UK's adequacy regulations (such as the UK–US data bridge)
+    or standard contractual clauses.</p>
+
+  <h2>How long we keep it</h2>
+  <p>We keep your account and attempts until you delete them. Signed-out sessions are removed
+    straight away. Each position's rating keeps the effect of past attempts, but that rating
+    isn't linked to you once your data is deleted.</p>
+
+  <h2>Your rights</h2>
+  <p>You have the right to access your data, correct it, delete it, restrict or object to how
+    we use it, and receive it in a portable form. To use any of these rights, contact us at
+    {{CONTACT}}. We'll reply within one month.</p>
+  <p>If you're unhappy with how we've handled your data, you can complain to the
+    <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.
+    We'd appreciate the chance to sort it out first.</p>
+
+  <h2 id="delete">Delete my data</h2>
+  <p>This deletes the account in this browser: your rating, every attempt, your sign-in links
+    and sessions. It can't be undone. If you've used other browsers as a guest, each of those
+    is a separate guest account.</p>
+  <form method="post" action="/account/delete"
+        onsubmit="return confirm('Delete your rating, attempts and sign-in links for good?')">
+    <button type="submit" class="danger">Delete my data</button>
+  </form>
+
+  <h2>Children</h2>
+  <p>The service isn't aimed at children under 13, and they shouldn't sign in. If you think a
+    child under 13 has given us data, contact us and we'll delete it.</p>
+
+  <h2>Changes</h2>
+  <p>If we change this policy, we'll update the date above, and we'll flag significant changes
+    on the site.</p>
+
+  <h2>Contact</h2>
+  <p>Don't Blunder??: {{CONTACT}}. See also our <a href="/terms">terms of service</a>.</p>
+</main>
+
+  <footer>
+    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+  </footer>
+</body>
+</html>

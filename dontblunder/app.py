@@ -8,10 +8,11 @@ import os
 import secrets
 import threading
 import urllib.parse
+from html import escape
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -240,6 +241,16 @@ def create_app(target: str | os.PathLike | None = None,
         resp.delete_cookie(LEGACY_COOKIE)
         return resp
 
+    @app.post("/account/delete")
+    def delete_account(request: Request, response: Response, conn=Depends(get_conn)):
+        user = resolve_user(request, response, conn, create=False)
+        if user:
+            accounts.delete_user(conn, user["id"])
+        resp = RedirectResponse("/?deleted=1", 303)
+        resp.delete_cookie(SESSION_COOKIE)
+        resp.delete_cookie(LEGACY_COOKIE)
+        return resp
+
     @app.get("/api/stats")
     def stats(conn=Depends(get_conn)):
         n = conn.execute(
@@ -322,6 +333,21 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/play")
     def play():
         return FileResponse(STATIC / "play.html")
+
+    def legal_page(name: str) -> HTMLResponse:
+        contact = os.environ.get("CONTACT_EMAIL", "").strip()
+        html = (STATIC / f"{name}.html").read_text(encoding="utf-8")
+        contact_html = (f'<a href="mailto:{escape(contact)}">{escape(contact)}</a>' if contact
+                        else "the contact address that will be published on this page")
+        return HTMLResponse(html.replace("{{CONTACT}}", contact_html))
+
+    @app.get("/terms")
+    def terms():
+        return legal_page("terms")
+
+    @app.get("/privacy")
+    def privacy():
+        return legal_page("privacy")
 
     # Browsers and home-screen installs look for these at the site root.
     @app.get("/favicon.ico", include_in_schema=False)
