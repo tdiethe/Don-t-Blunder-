@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Import your games · Don't Blunder??</title>
+  <meta name="description" content="Turn the blunders in your own games into puzzles.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="legal import-page">
+  <h1>Import your games</h1>
+  <p class="lede">We'll find the blunders in your recent games, from both sides of the board, and turn
+    them into puzzles. Then choose <b>Your games</b> on the puzzle page to practise just those.</p>
+
+  <p id="need-sign-in" class="notice" hidden>Sign in first, so your games' puzzles stay linked to
+    you. <a href="/?next=/import#sign-in">Sign in</a></p>
+
+  <form id="import-form" class="panel import-form" hidden>
+    <fieldset class="field">
+      <legend>Where you play</legend>
+      <div id="providers" class="seg"></div>
+    </fieldset>
+    <label class="field">Username
+      <input id="username" name="username" autocomplete="off" autocapitalize="none" spellcheck="false"
+             required maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{1,29}">
+    </label>
+    <label class="field">How many recent games
+      <select id="max-games"></select>
+    </label>
+    <label class="check"><input id="agree" type="checkbox" required>
+      <span>I agree that positions from these games, including player names and game links,
+        join Don't Blunder??'s shared puzzle pool (see the <a href="/terms#imports">terms</a>).</span>
+    </label>
+    <p id="form-error" class="notice" hidden></p>
+    <div><button type="submit" id="submit">Import games</button></div>
+    <p id="timing" class="small"></p>
+  </form>
+
+  <section id="history" hidden>
+    <h2>Your imports</h2>
+    <p id="pool-note"></p>
+    <ul id="import-list" class="import-list"></ul>
+  </section>
+</main>
+
+  <footer>
+    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+  </footer>
+
+  <script src="/static/account.js"></script>
+  <script src="/static/import.js"></script>
+</body>
+</html>

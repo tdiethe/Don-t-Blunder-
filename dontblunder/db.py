@@ -161,6 +161,33 @@ CREATE TABLE IF NOT EXISTS sessions (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- A player's request to import their games, worked by a background job
+-- (``python -m dontblunder process-imports``). Times are unix seconds.
+CREATE TABLE IF NOT EXISTS imports (
+    id           {{pk}},
+    user_id      TEXT NOT NULL REFERENCES users(id),
+    provider     TEXT NOT NULL,             -- lichess / chesscom
+    username     TEXT NOT NULL,
+    max_games    INTEGER NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'queued',  -- queued / running / done / failed
+    games        INTEGER NOT NULL DEFAULT 0,      -- games analysed
+    puzzles      INTEGER NOT NULL DEFAULT 0,      -- puzzles from these games
+    error        TEXT,
+    requested_at DOUBLE PRECISION NOT NULL,
+    started_at   DOUBLE PRECISION,
+    finished_at  DOUBLE PRECISION
+);
+CREATE INDEX IF NOT EXISTS imports_user ON imports(user_id, id);
+CREATE INDEX IF NOT EXISTS imports_status ON imports(status, id);
+
+-- Puzzles from a player's own (imported) games, for "your games" practice.
+CREATE TABLE IF NOT EXISTS user_positions (
+    user_id     TEXT NOT NULL REFERENCES users(id),
+    position_id BIGINT NOT NULL REFERENCES positions(id) ON DELETE CASCADE,
+    own_move    INTEGER NOT NULL,           -- 1: the blunder was the player's own
+    PRIMARY KEY (user_id, position_id)
+);
+
 -- Progress of long ingestion runs, so they can resume.
 CREATE TABLE IF NOT EXISTS ingest_runs (
     source_file   TEXT PRIMARY KEY,
@@ -172,7 +199,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 """
 
 TABLES = ["positions", "position_moves", "users", "attempts", "issues", "model_params",
-          "ingest_runs", "identities", "sessions"]
+          "ingest_runs", "identities", "sessions", "imports", "user_positions"]
 
 # Postgres advisory-lock key for one-off setup (schema, demo seeding), so app
 # instances cold-starting together don't run DDL concurrently and deadlock.

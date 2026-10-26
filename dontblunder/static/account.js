@@ -30,7 +30,7 @@ const Account = {
       html += `<span class="mono">${me.attempts} played</span>`;
     }
     if (me && me.signed_in) {
-      html += `<span>${esc(me.name || "Signed in")}</span>` +
+      html += `<a href="/import">Import games</a><span>${esc(me.name || "Signed in")}</span>` +
         `<form method="post" action="/auth/logout"><button class="linkish" type="submit">Sign out</button></form>`;
     } else {
       html += `<span>${me ? "Playing as guest" : ""}</span>` +

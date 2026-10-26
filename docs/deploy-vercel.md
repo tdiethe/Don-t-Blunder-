@@ -43,7 +43,10 @@ machine or a VM, writing into the same Postgres database.
    *Settings → Environment Variables*. It's shown on `/terms` and `/privacy`,
    which data-protection law expects you to provide. Without it those pages
    say an address is coming.
-5. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
+5. **Game imports (optional).** To start analysing a player's imported games
+   straight away instead of once a day, add `GITHUB_DISPATCH_TOKEN`: see
+   [import-games.md](import-games.md).
+6. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
 **Checking a deployment:** open `/api/health`, e.g.

@@ -381,6 +381,7 @@ def ingest_texts(
     deadline: float | None = None,
     commit_every: float = 2.0,
     progress_every: float = 30.0,
+    on_position=None,
     log=print,
 ) -> IngestStats:
     """Mine PGN game texts with ``workers`` Stockfish processes.
@@ -393,6 +394,9 @@ def ingest_texts(
     Work is committed in batches every ``commit_every`` seconds (one round trip
     per batch matters for a remote database). With ``deadline`` (a
     ``time.monotonic()`` value) no new games are started after it.
+
+    ``on_position(candidate, position_id)`` is called for every verified puzzle,
+    new or already in the database, inside the same transaction.
     """
     stats = IngestStats()
     skip = 0
@@ -451,10 +455,19 @@ def ingest_texts(
         idx, fut = window.popleft()
         for cand_dict, moves in fut.result():
             stats.candidates += 1
-            if store_position(conn, _candidate(cand_dict), moves, opts) is not None:
+            cand = _candidate(cand_dict)
+            pid = store_position(conn, cand, moves, opts)
+            if pid is not None:
                 stats.added += 1
                 pending_added += 1
                 reached_limit = limit is not None and stats.added >= limit
+            if on_position is not None:
+                if pid is None:  # a duplicate (or rejected: then there's no row)
+                    row = conn.execute("SELECT id FROM positions WHERE epd = ?",
+                                       (cand.board.epd(),)).fetchone()
+                    pid = row["id"] if row else None
+                if pid is not None:
+                    on_position(cand, pid)
         stats.games_analysed += 1
         done_upto = idx + 1  # every game up to idx is now done
         maybe_commit()

@@ -37,23 +37,28 @@ class AttemptResult:
 
 
 def pick_puzzle(
-    conn: Connection, user: dict, rng: random.Random | None = None
+    conn: Connection, user: dict, rng: random.Random | None = None, mine: bool = False
 ) -> dict | None:
-    """Choose an unseen position, weighted by TrueSkill match quality."""
+    """Choose an unseen position, weighted by TrueSkill match quality.
+
+    ``mine``: only positions from the user's own imported games."""
     rng = rng or random.Random()
     target = Rating(user["mu"] - TARGET_OFFSET, user["sigma"])
+    only_mine = ("AND p.id IN (SELECT position_id FROM user_positions WHERE user_id = ?)"
+                 if mine else "")
+    extra = (user["id"],) if mine else ()
     rows = conn.execute(
-        """SELECT * FROM positions
-           WHERE id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?)
-           ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
-        (user["id"], target.mu, CANDIDATE_POOL),
+        f"""SELECT * FROM positions p
+            WHERE id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?) {only_mine}
+            ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
+        (user["id"], *extra, target.mu, CANDIDATE_POOL),
     ).fetchall()
     if not rows:
         # Everything seen: replay (unrated) the least recently attempted.
         return conn.execute(
-            """SELECT p.* FROM positions p JOIN attempts a ON a.position_id = p.id
-               WHERE a.user_id = ? GROUP BY p.id ORDER BY MAX(a.id) LIMIT 1""",
-            (user["id"],),
+            f"""SELECT p.* FROM positions p JOIN attempts a ON a.position_id = p.id
+                WHERE a.user_id = ? {only_mine} GROUP BY p.id ORDER BY MAX(a.id) LIMIT 1""",
+            (user["id"], *extra),
         ).fetchone()
     weights = [trueskill.match_quality(target, Rating(r["mu"], r["sigma"])) ** 2 for r in rows]
     return rng.choices(rows, weights=weights, k=1)[0]
@@ -92,10 +97,11 @@ def issue_puzzle(
     user: dict,
     rng: random.Random | None = None,
     now: float | None = None,
+    mine: bool = False,
 ) -> tuple[dict, dict] | None:
     """Pick a puzzle and start its clock. Returns (position, issue)."""
     rng = rng or random.Random()
-    pos = pick_puzzle(conn, user, rng)
+    pos = pick_puzzle(conn, user, rng, mine=mine)
     if pos is None:
         return None
     issue = {"id": uuid.uuid4().hex, "time_limit": timemodel.sample_time_limit(rng)}

@@ -12,8 +12,8 @@ needs_stockfish = pytest.mark.skipif(not HAS_STOCKFISH, reason="stockfish not in
 # (pointing it at a PgBouncer in transaction mode mimics Neon's pooled endpoint).
 # The tables in that database are dropped before each test.
 PG_URL = os.environ.get("TEST_DATABASE_URL")
-TABLES = ("attempts, issues, position_moves, positions, sessions, identities, users, "
-          "model_params, ingest_runs")
+TABLES = ("attempts, issues, user_positions, imports, position_moves, positions, sessions, "
+          "identities, users, model_params, ingest_runs")
 
 
 @pytest.fixture(params=["sqlite", "postgres"])

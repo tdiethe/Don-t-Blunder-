@@ -35,7 +35,9 @@ URLs, streaming e.g. a lichess monthly dump without saving it to disk.
 
 The site has an entry page at `/` and the trainer at `/play`. Players can play as
 guests or sign in with Lichess (always on), Google or Chess.com (on when
-configured): see [docs/sign-in.md](docs/sign-in.md).
+configured): see [docs/sign-in.md](docs/sign-in.md). Signed-in players can import
+their Lichess or Chess.com games at `/import` and then practise on just those:
+see [docs/import-games.md](docs/import-games.md).
 
 The bundled `dontblunder/demo_puzzles.json` comes from weak Stockfish self-play
 (`python -m dontblunder demo`). It's only there so you can try the app without
@@ -161,6 +163,7 @@ dontblunder/
   engine.py      Stockfish wrapper: evaluate every legal move
   ingest.py      PGN streaming → blunder candidates → verified puzzles
   fetch.py       lichess / chess.com public API downloads
+  imports.py     players' game imports: queue, background worker, "your games"
   service.py     puzzle selection + attempt scoring
   db.py          SQLite schema
   app.py         FastAPI JSON API
@@ -168,9 +171,10 @@ dontblunder/
 tests/
 ```
 
-API: `GET /api/puzzle/next` (gives `ticket` and `time_limit`),
+API: `GET /api/puzzle/next[?pool=mine]` (gives `ticket` and `time_limit`),
 `POST /api/puzzle/{id}/attempt {"ticket": …, "uci": "e2e4" | null, "time_used": 7.2}`,
-`GET /api/me`, `GET /api/stats`, `GET /api/model` (current γ). The legal-move list is sent with each puzzle,
+`GET /api/me`, `GET /api/stats`, `GET /api/model` (current γ),
+`GET|POST /api/imports`. The legal-move list is sent with each puzzle,
 but the evaluations are only revealed after you've answered.
 
 ## Ideas / next steps

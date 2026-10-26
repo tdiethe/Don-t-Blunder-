@@ -28,12 +28,14 @@ Account.load().then((acct) => {
   const me = acct.me;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   if (me && me.signed_in) {
-    $("sign-in").innerHTML = `<a class="btn" href="/play">Continue training →</a>`;
+    $("sign-in").innerHTML = `<a class="btn" href="/play">Continue training →</a>` +
+      `<a class="btn secondary" href="/import">Import your games</a>`;
     $("cta-note").textContent = `Signed in as ${me.name}. Rating ${acct.ratingText(me.rating)} after ${me.attempts} positions.`;
     return;
   }
+  const next = params.get("next") || "/play";  // the server only follows same-site paths
   const buttons = acct.providers.map((p) =>
-    `<a class="btn" href="${acct.signInUrl(p.key)}"><span class="mark">${esc(p.label.slice(0, 1))}</span>Sign in with ${esc(p.label)}</a>`);
+    `<a class="btn" href="${acct.signInUrl(p.key, next)}"><span class="mark">${esc(p.label.slice(0, 1))}</span>Sign in with ${esc(p.label)}</a>`);
   buttons.push(`<a class="btn secondary" href="/play">${me ? "Continue as guest" : "Play as guest"} →</a>`);
   $("sign-in").innerHTML = buttons.join("");
   $("cta-note").textContent = me
