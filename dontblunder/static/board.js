@@ -138,11 +138,13 @@ class Board {
   }
 
   // Display a move on the board (no legality checks: moves come from the server).
+  // Returns "capture" or "move" (for sounds), or null if there was no piece.
   play(uci) {
     const from = sqIndex(uci.slice(0, 2)), to = sqIndex(uci.slice(2, 4));
     const p = this.pos[from];
-    if (!p) return;
+    if (!p) return null;
     const kind = p.toLowerCase();
+    let capture = Boolean(this.pos[to]);
     if (kind === "k" && Math.abs((to % 8) - (from % 8)) === 2) {
       const rank = Math.floor(from / 8) * 8;
       const [rf, rt] = to % 8 === 6 ? [rank + 7, rank + 5] : [rank, rank + 3];
@@ -150,12 +152,14 @@ class Board {
     }
     if (kind === "p" && (to % 8) !== (from % 8) && !this.pos[to]) {
       this.pos[to + (isWhite(p) ? -8 : 8)] = null; // en passant
+      capture = true;
     }
     this.pos[to] = uci.length > 4 ? (isWhite(p) ? uci[4].toUpperCase() : uci[4]) : p;
     this.pos[from] = null;
     this.lastMove = [from, to];
     this.selected = null;
     this.render();
+    return capture ? "capture" : "move";
   }
 
   _sqFromEvent(e) {
