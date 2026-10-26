@@ -2,17 +2,19 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Don't Blunder??</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Play · Don't Blunder??</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <header>
-    <h1>Don't Blunder<span class="qq">??</span></h1>
-    <div id="me" class="me"></div>
+  <header class="site-header">
+    <a class="logo" href="/">Don't Blunder<span class="qq">??</span></a>
+    <div id="account" class="account"></div>
   </header>
 
-  <main>
+  <main class="play">
     <section class="board-col">
     <div id="turn" class="turn" hidden><span id="turn-dot" class="turn-dot"></span><span id="turn-text"></span></div>
     <div class="board-wrap">
@@ -31,20 +33,22 @@
       </div>
       <details id="moves-wrap" hidden>
         <summary>All moves, engine-evaluated</summary>
-        <table id="moves"></table>
+        <div class="table-scroll"><table id="moves"></table></div>
       </details>
     </aside>
   </main>
 
   <footer>
-    Positions come from real games where the player to move blundered.
-    Any move that doesn't throw away ≥10% win probability passes. The clock varies
-    between puzzles; ratings account for how much time you had.
-    <span id="stats"></span>
+    <p>Positions come from real games where the player to move blundered.
+      Any move that doesn't throw away ≥10% win probability passes; 10–20% counts as an
+      inaccuracy (half credit). The clock varies between puzzles, and ratings account for
+      how much time you had.</p>
+    <p id="stats"></p>
   </footer>
 
   <script src="/static/pieces.js"></script>
   <script src="/static/board.js"></script>
+  <script src="/static/account.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

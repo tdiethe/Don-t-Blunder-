@@ -1,0 +1,45 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+
+// A static example of the idea: the blunder played (red) and a move that holds (green).
+const example = new Board($("board"), { onMove() {}, onPromotion: async () => null });
+let pieces = DEFAULT_PIECE_SET;
+try { pieces = localStorage.getItem("dontblunder-pieces") || pieces; } catch (_) {}
+example.setPieceImages((PIECE_SETS[pieces] || PIECE_SETS[DEFAULT_PIECE_SET]).images);
+example.set("rn2k2r/p2qnp1p/1p4p1/3b2B1/8/P1bB1N1P/5PP1/R2QR1K1 w kq - 0 18", []);
+example.arrows([{ uci: "g5e7", color: "#d23a2e" }, { uci: "e1e7", color: "#2a8a3c" }]);
+
+const LOGIN_ERRORS = {
+  cancelled: "Sign-in was cancelled.",
+  expired: "That sign-in link expired. Please try again.",
+  failed: "Sign-in didn't work. Please try again, or play as a guest.",
+};
+const err = new URLSearchParams(location.search).get("login_error");
+if (err) {
+  $("login-error").textContent = LOGIN_ERRORS[err] || LOGIN_ERRORS.failed;
+  $("login-error").hidden = false;
+}
+
+Account.load().then((acct) => {
+  acct.render($("account"));
+  const me = acct.me;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  if (me && me.signed_in) {
+    $("sign-in").innerHTML = `<a class="btn" href="/play">Continue training →</a>`;
+    $("cta-note").textContent = `Signed in as ${me.name}. Rating ${acct.ratingText(me.rating)} after ${me.attempts} positions.`;
+    return;
+  }
+  const buttons = acct.providers.map((p) =>
+    `<a class="btn" href="${acct.signInUrl(p.key)}"><span class="mark">${esc(p.label.slice(0, 1))}</span>Sign in with ${esc(p.label)}</a>`);
+  buttons.push(`<a class="btn secondary" href="/play">${me ? "Continue as guest" : "Play as guest"} →</a>`);
+  $("sign-in").innerHTML = buttons.join("");
+  $("cta-note").textContent = me
+    ? `You have a guest rating of ${acct.ratingText(me.rating)}. Sign in to keep it across devices.`
+    : "No account needed to try it. Sign in any time and your progress comes with you.";
+});
+
+fetch("/api/stats").then((r) => r.json()).then((s) => {
+  $("n-positions").textContent = s.positions.toLocaleString();
+  $("n-attempts").textContent = s.attempts.toLocaleString();
+}).catch(() => {});

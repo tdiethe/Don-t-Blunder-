@@ -52,10 +52,10 @@ async function api(path, body) {
 
 function ratingText(r) { return `${r.elo}${r.provisional ? "?" : ""}`; }
 
+// Update the header's account summary (rating, games played, sign in/out).
 function showMe(me) {
-  const pct = me.attempts ? Math.round((100 * me.passes) / me.attempts) : 0;
-  $("me").innerHTML = `Rating <b>${ratingText(me.rating)}</b> · ±${Math.round(me.rating.sigma * 48)}` +
-    ` · ${me.attempts} attempt${me.attempts === 1 ? "" : "s"}${me.attempts ? ` (${pct}% safe)` : ""}`;
+  Account.me = { ...(Account.me || {}), ...me };
+  Account.render($("account"));
 }
 
 function fmtEval(m) {
@@ -198,4 +198,5 @@ Promise.all([api("/api/stats"), api("/api/model")]).then(([s, m]) => {
     `Doubling your thinking time is currently worth ≈${g.elo_per_doubling} ± ${g.elo_per_doubling_sd} ` +
     `rating points (learned from ${g.n} attempt${g.n === 1 ? "" : "s"}).`;
 });
+Account.load().then(() => Account.render($("account")));  // sign-in options; puzzle data updates it
 loadNext();
