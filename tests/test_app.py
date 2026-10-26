@@ -234,3 +234,9 @@ def test_delete_my_data(client, db_target):
     conn.close()
     # Without an account it's a harmless no-op.
     assert TestClient(client.app).post("/account/delete", follow_redirects=False).status_code == 303
+
+
+def test_sounds_are_served(client):
+    assert '/static/sounds.js' in client.get("/play").text
+    js = client.get("/static/sounds.js")
+    assert js.status_code == 200 and "AudioContext" in js.text

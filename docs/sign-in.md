@@ -31,8 +31,18 @@ tokens are revoked immediately after reading the account.
 ## Chess.com
 
 Chess.com grants OAuth access by application: see the "Applying for OAuth access"
-guide in the Chess.com Developer Community club. Ask for the redirect URI
-`https://don-t-blunder.vercel.app/auth/chesscom/callback`. Once approved, set
+guide in the Chess.com Developer Community club. In the application's *OAuth
+Redirect URI(s)* box (one per line, no wildcards), enter:
+
+```
+https://don-t-blunder.vercel.app/auth/chesscom/callback
+http://localhost:8000/auth/chesscom/callback
+http://127.0.0.1:8000/auth/chesscom/callback
+```
+
+The first is the live site; the others are for `python -m dontblunder serve`
+on your machine. Vercel preview deployments have their own URLs, so Chess.com
+sign-in only works on the live site. Once approved, set
 `CHESSCOM_CLIENT_ID` (and `CHESSCOM_CLIENT_SECRET` if they issue one) in Vercel
 and redeploy.
 

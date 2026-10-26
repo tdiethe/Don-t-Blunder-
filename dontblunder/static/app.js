@@ -48,6 +48,14 @@ function showPool(me) {
   $("pool").value = pool;
 }
 
+function setupSound() {
+  $("sound").checked = Sounds.enabled;
+  $("sound").onchange = () => {
+    Sounds.enabled = $("sound").checked;
+    setTimeout(() => Sounds.play("move"), 50);  // a sample, once audio has started
+  };
+}
+
 function setupPool() {
   $("pool").onchange = () => {
     pool = $("pool").value;
@@ -110,6 +118,7 @@ async function loadNext() {
     return;
   }
   board.set(puzzle.fen, puzzle.legal);
+  Sounds.play("position");
   board.setInteractive(true);
   showTurn(puzzle.fen);
   showMe(puzzle.me);
@@ -160,7 +169,7 @@ async function submit(uci) {
   if (used === null) return; // already submitted
   board.setInteractive(false);
   $("promo").hidden = true;
-  if (uci) board.play(uci);
+  if (uci) Sounds.play(board.play(uci));
   let r;
   try {
     r = await api(`/api/puzzle/${puzzle.id}/attempt`, { ticket: puzzle.ticket, uci, time_used: used });
@@ -184,6 +193,7 @@ async function submit(uci) {
   const who = g.your_blunder ? "you" : g.mover_elo ? `a ${g.mover_elo}-rated player` : "the player";
   const link = g.url ? ` (<a href="${g.url}" target="_blank" rel="noopener">game</a>)` : "";
   const seen = g.occurrences > 1 ? ` This exact blunder appears in ${g.occurrences} games.` : "";
+  Sounds.play(r.time.timed_out ? "fail" : r.outcome);
   $("result").className = `result ${r.outcome}`;
   $("result").innerHTML =
     `<h2>${title}</h2><p>${sub}</p>` +
@@ -223,6 +233,7 @@ document.addEventListener("keydown", (e) => {
 
 setupPieceSets();
 setupPool();
+setupSound();
 Promise.all([api("/api/stats"), api("/api/model")]).then(([s, m]) => {
   const g = m.gamma;
   $("stats").textContent = `${s.positions} positions · ${s.attempts} attempts so far. ` +
