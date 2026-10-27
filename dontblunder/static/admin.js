@@ -244,17 +244,12 @@ async function user(pid) {
         ${stat(n(s.fast_passes), "solves under 3 s")}${stat(s.storm_best, "Storm best")}${stat(n(s.skips), "skips (paused)")}${stat(n(s.imports), "imports")}</div>
       <p class="small">A high success rate with very fast solves on hard puzzles is worth a closer look; on its
         own it can just mean a strong player. Lots of skips can mean pausing to dodge hard positions.
-        Check the recent puzzles below.</p>
+        Check the puzzles played below.</p>
     </section>
     ${u.history.length > 1 ? `<section class="panel section"><h2>Rating</h2><div id="uchart" class="chart-wrap"></div>
       <p class="small chart-legend"><span class="key line-key"></span> rating <span class="key band-key"></span> 95% range
       <span class="key score-key"></span> leaderboard score</p></section>` : ""}
-    ${u.recent.length ? `<section class="panel section"><h2>Recent puzzles</h2><div class="table-scroll"><table>
-      <tr><td>Puzzle</td><td>Result</td><td>Played</td><td class="num">Time</td></tr>
-      ${u.recent.map((a) => `<tr><td><a href="#puzzle/${a.position_id}">${a.position_id}</a></td>
-        <td>${a.timed_out ? "time" : esc(a.outcome)}</td><td>${esc(a.played || "–")}</td>
-        <td class="num">${a.time_used.toFixed(1)} / ${Math.round(a.time_limit)} s</td></tr>`).join("")}
-    </table></div></section>` : ""}
+    <section class="panel section"><h2>Puzzles played</h2><div id="attempts">Loading…</div></section>
     <section class="panel section"><h2>${u.blocked ? "Unblock" : "Block this account"}</h2>
       ${u.is_admin ? "<p>Admins can't be blocked here: remove them from ADMINS first.</p>" : `
       <p class="small">${u.blocked ? "They'll be able to play again and reappear on leaderboards."
@@ -265,6 +260,7 @@ async function user(pid) {
     ${logSection(u.log)}`;
   return { html, after: () => {
     if (u.history.length > 1) RatingChart.attach($("uchart"), u.history);
+    loadAttempts(pid, 0);
     const form = $("block-form");
     if (form) form.onsubmit = async (e) => {
       e.preventDefault();
@@ -276,6 +272,31 @@ async function user(pid) {
       } catch (err) { flash(err.message); }
     };
   } };
+}
+
+// Every puzzle a player has tried, newest first, a page at a time.
+async function loadAttempts(pid, offset) {
+  const box = $("attempts");
+  let d;
+  try {
+    d = await api(`/api/admin/users/${encodeURIComponent(pid)}/attempts?offset=${offset}`);
+  } catch (err) { box.textContent = err.message; return; }
+  if (!d.total) { box.innerHTML = `<p class="small">None yet.</p>`; return; }
+  const result = (a) => (a.timed_out ? "time" : a.outcome) + (a.rated ? "" : " (unrated)");
+  const last = Math.min(d.offset + d.rows.length, d.total);
+  box.innerHTML = `<div class="table-scroll"><table>
+      <tr><td>When</td><td>Puzzle</td><td>Played</td><td>Result</td><td class="num">Lost</td><td>Best</td><td class="num">Time</td></tr>
+      ${d.rows.map((a) => `<tr><td class="small">${esc(a.created_at.slice(0, 16))}</td>
+        <td><a href="#puzzle/${a.position_id}">${a.position_id}</a></td><td>${esc(a.played || "–")}</td>
+        <td>${esc(result(a))}</td><td class="num">${a.loss ?? "–"}</td><td>${esc(a.best || "")}</td>
+        <td class="num">${a.time_used == null ? "–" : a.time_used.toFixed(1)} / ${a.time_limit ? Math.round(a.time_limit) : "–"} s</td></tr>`).join("")}
+    </table></div>
+    <div class="cta"><span class="small">${d.offset + 1}–${last} of ${n(d.total)}</span>
+      ${d.offset > 0 ? `<button type="button" class="btn secondary" id="att-newer">← Newer</button>` : ""}
+      ${last < d.total ? `<button type="button" class="btn secondary" id="att-older">Older →</button>` : ""}</div>
+    <p class="small">"Lost" is the win chance given up against the best move: under 10 passes, 10–20 is inaccurate.</p>`;
+  if ($("att-newer")) $("att-newer").onclick = () => loadAttempts(pid, Math.max(d.offset - d.limit, 0));
+  if ($("att-older")) $("att-older").onclick = () => loadAttempts(pid, d.offset + d.limit);
 }
 
 // --- Imports & mining ------------------------------------------------------
@@ -369,17 +390,49 @@ function groupTable(title, groups, labels = {}) {
       <td class="num">${pct(g.observed)}</td><td class="num small">${pct(g.interval[0])}–${pct(g.interval[1])}</td></tr>`).join("")}</table>`;
 }
 
+function timeModel(m) {
+  return `<section class="panel section"><h2>Time model</h2>
+    <div class="stat-row compact">${stat(`${m.gamma.elo_per_doubling > 0 ? "+" : ""}${m.gamma.elo_per_doubling}`,
+      `rating points per doubling of time <span class="small">± ${m.gamma.elo_per_doubling_sd}</span>`)}
+      ${stat(n(m.gamma.n), "timed attempts learned from")}</div>
+    <p class="small">Every rated attempt is scored at the clock it was given. If the model changes, recompute
+      replays every rated attempt in order with the current rules: all player and puzzle ratings, γ, rating
+      graphs and this page's calibration are rebuilt. Outcomes and counts don't change. Best done when few
+      people are playing.</p>
+    <button type="button" id="rerate" class="btn secondary">Recompute all ratings</button>
+    <p id="rerate-msg" class="small" aria-live="polite"></p></section>`;
+}
+
+function wireRerate() {
+  $("rerate").onclick = async () => {
+    if (!confirm("Recompute every player's and puzzle's rating from all attempts so far?")) return;
+    $("rerate").disabled = true;
+    $("rerate-msg").textContent = "Recomputing…";
+    try {
+      const r = await api("/api/admin/rerate", {});
+      flash(`Replayed ${n(r.attempts)} attempts (${n(r.players)} players, ${n(r.puzzles)} puzzles). ` +
+        `Time per doubling: ${r.gamma_before.elo} → ${r.gamma_after.elo} ± ${r.gamma_after.sd}.`);
+      show();
+    } catch (err) {
+      $("rerate-msg").textContent = err.message;
+      $("rerate").disabled = false;
+    }
+  };
+}
+
 async function modelView(params) {
   const days = params.get("days") || "";
-  const d = await api(`/api/admin/calibration${days ? `?days=${encodeURIComponent(days)}` : ""}`);
+  const [d, m] = await Promise.all([
+    api(`/api/admin/calibration${days ? `?days=${encodeURIComponent(days)}` : ""}`), api("/api/model")]);
   const periods = [["", "All time"], ["30", "30 days"], ["7", "7 days"]].map(([v, l]) =>
     `<a href="#model${v ? `?days=${v}` : ""}" class="tab${v === days ? " on" : ""}">${l}</a>`).join("");
   if (!d.n) {
-    return `<div class="tabs small-tabs">${periods}</div><section class="panel section"><h2>Calibration</h2>
-      <p>No rated attempts with full model data yet. This fills in as people play.</p></section>`;
+    return { html: `<div class="tabs small-tabs">${periods}</div><section class="panel section"><h2>Calibration</h2>
+      <p>No rated attempts with full model data yet. This fills in as people play.</p></section>${timeModel(m)}`,
+    after: wireRerate };
   }
   const o = d.overall, mt = d.metrics;
-  return `<div class="tabs small-tabs">${periods}</div>
+  return { html: `<div class="tabs small-tabs">${periods}</div>
     <section class="panel section"><h2>Calibration: are predicted pass chances right?</h2>
       <p class="small">Each rated attempt's prediction is recomputed from the ratings, γ and clock stored
         <i>before</i> its outcome, so this is an honest out-of-sample check. Dots on the diagonal mean
@@ -405,7 +458,7 @@ async function modelView(params) {
         ${d.bins.filter((b) => b.n).map((b) => `<tr><td>${Math.round(100 * b.from)}–${Math.round(100 * b.to)}%</td>
           <td class="num">${n(b.n)}</td><td class="num">${pct(b.predicted)}</td><td class="num">${pct(b.observed)}</td>
           <td class="num small">${pct(b.interval[0])}–${pct(b.interval[1])}</td></tr>`).join("")}</table></div>
-    </section>`;
+    </section>${timeModel(m)}`, after: wireRerate };
 }
 
 // --- Suggestions -----------------------------------------------------------

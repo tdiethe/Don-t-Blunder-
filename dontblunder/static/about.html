@@ -136,14 +136,16 @@
   <p class="formula">your skill + γ × log<sub>2</sub>(seconds ÷ 15) + noise</p>
   <p>Your rating is your strength with 15 seconds on the clock. γ (gamma) is how much each
     <em>doubling</em> of thinking time is worth. Nobody sets γ: the system learns it from everyone's
-    results. It starts from a guess of about 100 rating points per doubling. Which time counts:</p>
-  <ul>
-    <li><b>When you pass,</b> it's the time you actually used. If you found it in 4 seconds, you'd
-      have found it with 4 on the clock, so a quick solve is stronger evidence than a slow one.
-      Anything under 3 seconds counts as 3, so lucky snap moves don't earn a fortune.</li>
-    <li><b>When you don't pass,</b> it's the full time you had. Moving early doesn't excuse a bad
-      move.</li>
-  </ul>
+    results. It starts from a guess of about 100 rating points per doubling.</p>
+  <p>Each attempt is judged against <b>the clock it was given</b>, not the time you took. Passing
+    with 5 seconds on the clock counts for more than passing with 45. Failing with 45 seconds counts
+    against you more than failing with 5.</p>
+  <p>Why not reward quick solves directly? We tried that first. The trouble is that how long you take
+    depends on how it goes: quick moves are mostly passes, and moves that use up the clock are mostly
+    fails and timeouts. Feed that into the model and it concludes that extra time makes you
+    <em>worse</em>, which is exactly what it did. The clock, on the other hand, is set before you see
+    the puzzle, so it can't be tangled up with the result. If you like being rewarded for speed,
+    that's what <a href="/storm">Puzzle Storm</a> is for.</p>
   <p>By default each rated puzzle gets a different clock, between 5 and 45 seconds. That variety
     is what lets the system learn γ. You can also pick a fixed clock (10, 15 or 30 seconds) or an
     adaptive one. Your rating means the same whichever you choose, because it's always measured at

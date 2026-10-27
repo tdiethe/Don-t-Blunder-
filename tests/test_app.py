@@ -49,7 +49,7 @@ def test_puzzle_flow(client):
     assert r["game"]["blunder_san"] == "g4"
     assert [m["uci"] for m in r["moves"]] == ["e2e4", "a2a3", "g2g4"]
     assert not r["time"]["timed_out"]
-    assert r["time"]["scored_at"] == timemodel.PASS_TIME_FLOOR  # fast solve, floored
+    assert r["time"]["scored_at"] == p["time_limit"]  # rated at the clock it was given
 
     me = client.get("/api/me").json()["user"]
     assert me["attempts"] == 1 and me["passes"] == 1
