@@ -594,7 +594,8 @@ def _log_rows(conn: Connection, sql: str, params) -> list[dict]:
         if r["admin_id"] not in names:
             u = conn.execute("SELECT * FROM users WHERE id = ?", (r["admin_id"],)).fetchone()
             ids = profiles._identities(conn, [r["admin_id"]])[r["admin_id"]] if u else []
-            names[r["admin_id"]] = profiles.public_name(u, ids) if u else "(deleted)"
+            names[r["admin_id"]] = (profiles.public_name(u, ids) if u else
+                                    "automatic re-check" if r["admin_id"].startswith("system:") else "(deleted)")
         r["admin"] = names[r["admin_id"]]
         del r["admin_id"]
     return rows

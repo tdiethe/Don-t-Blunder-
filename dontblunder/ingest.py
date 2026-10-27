@@ -312,8 +312,8 @@ def store_position(
     cur = conn.execute(
         """INSERT INTO positions (epd, fen, blunder_uci, blunder_san, blunder_loss, best_win,
                n_legal, n_ok, source, game_url, ply, white, black, mover_elo, time_control,
-               clock_seconds, engine_depth)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id""",
+               clock_seconds, engine_depth, verified)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1) RETURNING id""",
         (
             epd, cand.board.fen(), played.uci, played.san, played.loss, best_win,
             len(moves), n_ok, opts.source, game_url(h), cand.ply, h.get("White"),

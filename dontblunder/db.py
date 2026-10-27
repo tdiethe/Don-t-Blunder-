@@ -307,7 +307,10 @@ MIGRATIONS = {
         "blocked_at DOUBLE PRECISION",  # unix time an admin blocked the account (NULL: not)
         "blocked_reason TEXT",
     ],
-    "positions": ["disabled INTEGER NOT NULL DEFAULT 0"],  # taken out of play by an admin
+    "positions": [
+        "disabled INTEGER NOT NULL DEFAULT 0",  # taken out of play by an admin (or a recheck)
+        "verified INTEGER NOT NULL DEFAULT 0",  # moves analysed with top-move verification (see recheck)
+    ],
 }
 
 # Indexes on migrated columns: created after MIGRATIONS has added them.

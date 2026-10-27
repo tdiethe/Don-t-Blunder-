@@ -21,6 +21,11 @@ def find_stockfish() -> str:
     return path
 
 
+VERIFY_TOP = 3  # moves re-searched individually after the MultiPV pass
+VERIFY_EXTRA_DEPTH = 4
+MAX_VERIFIED = 8
+
+
 @dataclass(frozen=True)
 class MoveEval:
     uci: str
@@ -63,19 +68,30 @@ class Engine:
     def __exit__(self, *exc) -> None:
         self.close()
 
-    def evaluate(self, board: chess.Board, depth: int) -> chess.engine.PovScore:
-        """Single-PV evaluation of the position (used for quick scanning)."""
-        info = self._engine.analyse(board, chess.engine.Limit(depth=depth))
+    def evaluate(self, board: chess.Board, depth: int, fresh: bool = False) -> chess.engine.PovScore:
+        """Single-PV evaluation of the position (used for quick scanning).
+        ``fresh`` clears the engine's hash first (a new "game")."""
+        info = self._engine.analyse(board, chess.engine.Limit(depth=depth),
+                                    game=object() if fresh else None)
         return info["score"]
 
-    def evaluate_all_moves(self, board: chess.Board, depth: int) -> list[MoveEval]:
-        """Evaluate every legal move, best first, with win% loss filled in."""
+    def evaluate_all_moves(self, board: chess.Board, depth: int, verify: int = VERIFY_TOP,
+                           verify_depth: int | None = None) -> list[MoveEval]:
+        """Evaluate every legal move, best first, with win% loss filled in.
+
+        One MultiPV search scores every move cheaply, but at low depth a single
+        line can come out badly overrated, and every other move is graded
+        against the best one: one inflated line turns safe moves into
+        "mistakes". So the top ``verify`` moves are re-searched one at a time,
+        deeper, on a clean hash, until the best move is a verified one.
+        """
         mover = board.turn
         legal = list(board.legal_moves)
         if not legal:
             return []
         infos = self._engine.analyse(
-            board, chess.engine.Limit(depth=depth), multipv=len(legal)
+            board, chess.engine.Limit(depth=depth), multipv=len(legal),
+            game=object(),  # a new game: no hash left over from earlier positions
         )
         scores: dict[chess.Move, chess.engine.Score] = {}
         for info in infos:
@@ -96,7 +112,31 @@ class Engine:
                         scores[move] = self.evaluate(board, depth).pov(mover)
                 finally:
                     board.pop()
+        if verify:
+            self._verify_top(board, scores, verify, verify_depth or depth + VERIFY_EXTRA_DEPTH)
         return rank_moves(board, scores)
+
+    def _verify_top(self, board: chess.Board, scores: dict, k: int, depth: int) -> None:
+        mover = board.turn
+        checked: set[chess.Move] = set()
+
+        def ranked() -> list[chess.Move]:
+            return sorted(scores, key=lambda m: -win_percent(*_split(scores[m])))
+
+        while True:
+            todo = [m for m in ranked()[:k] if m not in checked]
+            if not todo or len(checked) >= MAX_VERIFIED:
+                return
+            for move in todo:
+                checked.add(move)
+                board.push(move)
+                try:
+                    if not board.is_game_over():
+                        scores[move] = self.evaluate(board, depth, fresh=True).pov(mover)
+                finally:
+                    board.pop()
+            if ranked()[0] in checked:  # the reference move has been confirmed
+                return
 
 
 def rank_moves(board: chess.Board, scores: dict[chess.Move, chess.engine.Score]) -> list[MoveEval]:

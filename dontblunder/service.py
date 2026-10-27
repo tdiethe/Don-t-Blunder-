@@ -320,7 +320,8 @@ def rerate(conn: Connection) -> dict:
     Each player and puzzle restarts from the rating it had before its first
     rated attempt, and gamma from its prior. The attempts' before/after columns
     are rewritten too, so rating graphs and the calibration check match the new
-    numbers. Attempt counts, outcomes and times are untouched.
+    numbers. Pass counts are recounted from the attempts (outcomes can change when
+    puzzles are re-verified: see recheck); outcomes and times are untouched.
     """
     gamma_old = get_gamma(conn, lock=True)  # holds the gamma row: attempts wait for us
     rows = conn.execute(
@@ -365,6 +366,12 @@ def rerate(conn: Connection) -> dict:
                      [(r.mu, r.sigma, k) for k, r in puzzles.items()])
     conn.execute("UPDATE model_params SET mu = ?, sigma = ?, n = ? WHERE name = 'gamma'",
                  (gamma.mu, gamma.sigma, timed))
+    # Outcomes can change when puzzles are re-verified (see recheck): recount passes.
+    for table, key in (("users", "user_id"), ("positions", "position_id")):
+        conn.execute(
+            f"""UPDATE {table} SET passes = (SELECT COUNT(*) FROM attempts a WHERE a.{key} = {table}.id
+                   AND a.rated = 1 AND a.outcome = 'pass')
+                WHERE id IN (SELECT {key} FROM attempts WHERE rated = 1)""")
     conn.commit()
     per = trueskill.ELO_PER_MU
     return {"attempts": replayed, "timed": timed, "players": len(users), "puzzles": len(puzzles),
