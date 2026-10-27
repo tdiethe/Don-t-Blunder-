@@ -207,3 +207,17 @@ def test_puzzle_list_sorts_by_every_column(site):
     # Unknown columns fall back to newest first rather than erroring.
     rows = boss.get("/api/admin/puzzles?sort=;drop table positions&dir=sideways").json()["rows"]
     assert [r["id"] for r in rows] == sorted(ids, reverse=True)
+
+
+def test_puzzle_list_rating_minus_two_sigma(site):
+    boss, conn = site["boss"], site["conn"]
+    ids = [r["id"] for r in conn.execute("SELECT id FROM positions ORDER BY id LIMIT 3")]
+    # Highest rating, but so uncertain that rating − 2σ ranks it last of the three.
+    for pid, (mu, sigma) in zip(ids, [(34, 6), (30, 1), (27, 2)]):
+        conn.execute("UPDATE positions SET mu = ?, sigma = ? WHERE id = ?", (mu, sigma, pid))
+    conn.execute("UPDATE positions SET mu = 10, sigma = 1 WHERE id NOT IN (?, ?, ?)", ids)
+    conn.commit()
+    rows = boss.get("/api/admin/puzzles?sort=low&dir=desc").json()["rows"]
+    assert [r["id"] for r in rows[:3]] == [ids[1], ids[2], ids[0]]
+    lows = [r["elo"] - 2 * r["sd"] for r in rows]
+    assert lows == sorted(lows, reverse=True)

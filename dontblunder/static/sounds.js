@@ -1,5 +1,6 @@
 // Game sounds, synthesised with the Web Audio API: no audio files to download
-// or license. Sounds.play("move" | "capture" | "position" | "pass" | "partial" | "fail").
+// or license. Sounds.play("move" | "capture" | "position" | "pass" | "partial" | "fail"
+// | "tick" | "go").
 "use strict";
 
 const Sounds = (() => {
@@ -62,6 +63,13 @@ const Sounds = (() => {
       knock(0, { freq: 1800, gain: 0.7 });
       tone(150, 0, 0.08, { gain: 0.3 });
       knock(0.045, { freq: 900, gain: 0.45 });
+    },
+    tick() {  // countdown: 3, 2, 1
+      tone(784, 0, 0.12, { type: "triangle", gain: 0.12 });
+    },
+    go() {  // countdown: Go!
+      tone(1047, 0, 0.25, { type: "triangle", gain: 0.14 });
+      tone(1568, 0.06, 0.3, { type: "triangle", gain: 0.08 });
     },
     position() {  // a new puzzle: soft two-note chime
       tone(659, 0, 0.25, { gain: 0.1 });

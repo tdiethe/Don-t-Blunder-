@@ -49,7 +49,7 @@ function setupClock() {
   $("clock-mode").onchange = () => {
     clockMode = $("clock-mode").value;
     try { localStorage.setItem("dontblunder-clock", clockMode); } catch (_) {}
-    loadNext();
+    if (state === "playing") loadNext();
   };
 }
 
@@ -57,7 +57,7 @@ function setupPool() {
   $("pool").onchange = () => {
     pool = $("pool").value;
     try { localStorage.setItem("dontblunder-pool", pool); } catch (_) {}
-    loadNext();
+    if (state === "playing") loadNext();
   };
 }
 
@@ -97,19 +97,28 @@ function delta(before, after) {
   return `<span class="delta ${cls}">${d > 0 ? "+" : ""}${d}</span>`;
 }
 
-async function loadNext() {
+// The next puzzle from the server (this starts its clock there).
+async function fetchPuzzle() {
+  try {
+    return await api(`/api/puzzle/next?pool=${pool}&clock=${clockMode}`);
+  } catch (err) {
+    if (pool !== "mine") throw err;
+    pool = "all";  // nothing from your games (yet): everyone's instead
+    return api(`/api/puzzle/next?clock=${clockMode}`);
+  }
+}
+
+function clearResult() {
   $("result").hidden = true;
   $("next").hidden = true;
   $("moves-wrap").hidden = true;
   $("moves-wrap").open = false;
+}
+
+async function loadNext(next = null) {
+  clearResult();
   try {
-    try {
-      puzzle = await api(`/api/puzzle/next?pool=${pool}&clock=${clockMode}`);
-    } catch (err) {
-      if (pool !== "mine") throw err;
-      pool = "all";  // nothing from your games (yet): everyone's instead
-      puzzle = await api(`/api/puzzle/next?clock=${clockMode}`);
-    }
+    puzzle = await (next || fetchPuzzle());
   } catch (err) {
     $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${esc(err.message)}</p>`;
     return;
@@ -120,6 +129,7 @@ async function loadNext() {
   showTurn(puzzle.fen);
   showMe(puzzle.me);
   startClock(puzzle.time_limit);
+  $("pause").hidden = false;
   const side = puzzle.fen.split(" ")[1] === "w" ? "White" : "Black";
   const solved = puzzle.attempts ? ` · ${Math.round((100 * puzzle.passes) / puzzle.attempts)}% of ${puzzle.attempts} got it` : "";
   $("prompt").innerHTML =
@@ -128,6 +138,54 @@ async function loadNext() {
       : puzzle.from_your_games ? "<b>From your game:</b> your opponent blundered here. Find a move that doesn't."
       : "In a real game, the player here blundered. Find a move that doesn't."}</p>` +
     `<p>Puzzle rating ${ratingText(puzzle.rating)}${solved}</p>`;
+}
+
+// --- Countdown and pause ---------------------------------------------------
+// The board stays empty during "3, 2, 1, Go!", and the puzzle is only fetched as
+// "Go!" shows, so neither clock starts early. Pausing mid-puzzle hides the board
+// and sets that puzzle aside unrated (you've seen it, so it won't come back rated).
+
+const EMPTY = "8/8/8/8/8/8/8/8 w - - 0 1";
+let state = "starting";  // starting | playing | paused
+
+function blankBoard() {
+  board.set(EMPTY, []);
+  board.arrows([]);
+  board.setInteractive(false);
+  $("turn").hidden = true;
+  $("clock").hidden = true;
+  $("promo").hidden = true;
+}
+
+async function countIn() {
+  state = "starting";
+  clearResult();
+  blankBoard();
+  $("pause").hidden = true;
+  $("prompt").innerHTML = `<h2>Get ready…</h2><p>A position where someone blundered. Find a move that doesn't.</p>`;
+  const next = await Countdown.run($("overlay"), { onGo: fetchPuzzle });
+  state = "playing";
+  await loadNext(Promise.resolve(next));
+}
+
+function pause() {
+  if (state !== "playing") return;
+  state = "paused";
+  const live = clock !== null;  // the clock runs until the puzzle is answered
+  stopClock();
+  if (live) api(`/api/puzzle/${puzzle.id}/skip`, { ticket: puzzle.ticket }).catch(() => {});
+  clearResult();
+  blankBoard();
+  $("pause").hidden = true;
+  $("prompt").innerHTML = `<h2>Paused</h2><p>${live
+    ? "That position is set aside: it won't count either way."
+    : "Take your time."} Resume when you're ready: there's a countdown first.</p>`;
+  $("overlay").hidden = false;
+  $("overlay").innerHTML = `<div class="paused"><p>Paused</p><button id="resume" type="button">Resume</button></div>`;
+  $("resume").onclick = () => countIn().catch((err) => {
+    $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${esc(err.message)}</p>`;
+  });
+  $("resume").focus();
 }
 
 function startClock(limit) {
@@ -224,9 +282,12 @@ async function submit(uci) {
            passes: puzzle.me.passes + (r.rated && r.outcome === "pass" ? 1 : 0) });
 }
 
-$("next").onclick = loadNext;
+$("next").onclick = () => loadNext();
+$("pause").onclick = pause;
 document.addEventListener("keydown", (e) => {
   if ((e.key === "Enter" || e.key === "ArrowRight") && !$("next").hidden) loadNext();
+  if ((e.key === "Escape" || e.key === "p") && state === "playing" &&
+      !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) pause();
 });
 
 setupPieceSets();
@@ -239,4 +300,6 @@ Promise.all([api("/api/stats"), api("/api/model")]).then(([s, m]) => {
     `rating points (learned from ${g.n} attempt${g.n === 1 ? "" : "s"}).`;
 });
 Account.load().then(() => Account.render($("account")));  // sign-in options; puzzle data updates it
-loadNext();
+countIn().catch((err) => {
+  $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${esc(err.message)}</p>`;
+});

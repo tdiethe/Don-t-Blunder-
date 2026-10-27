@@ -48,11 +48,20 @@ machine or a VM, writing into the same Postgres database.
    [import-games.md](import-games.md).
 6. **Admins.** Add `ADMINS` with the Lichess or Chess.com accounts that may use
    `/admin`, comma-separated, e.g. `lichess:tdiethe` (see [admin.md](admin.md)).
+   The `lichess:` part is required. Check `/api/health`: `"admins"` should be
+   1 or more and `"admins_ignored"` 0.
 7. **Donations (optional).** Add `DONATE_URL`, an `https://` link to your
    Ko-fi, Buy Me a Coffee, GitHub Sponsors or Stripe Payment Link page. The
    footer's **Donate** link (and a line on the home page) appear only once it's
    set; `/donate` redirects there.
-8. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
+8. **Suggestion emails (optional).** Suggestions always appear under Admin →
+   Suggestions. To also get each one by email, sign up at
+   [resend.com](https://resend.com) (free tier), create an API key, and add
+   `RESEND_API_KEY` and `NOTIFY_EMAIL` (the email you signed up to Resend with).
+   Until you verify your own domain with Resend, its shared sender can only
+   deliver to that address, which is all this needs. `/api/health` shows
+   `"suggestion_emails": true` once both are set.
+9. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
 **Checking a deployment:** open `/api/health`, e.g.

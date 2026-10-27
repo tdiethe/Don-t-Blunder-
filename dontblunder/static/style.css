@@ -439,3 +439,18 @@ td.share .bar { display: block; height: 8px; border-radius: 4px; background: var
 footer { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
 .report { margin-top: 10px; }
 .report a { color: var(--muted); }
+
+/* Countdown and pause overlay on the board. */
+.board-overlay { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+  border-radius: 6px; background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(2px); }
+.board-overlay .count { font: 800 clamp(5rem, 22vw, 9rem)/1 var(--font-display); color: var(--fg);
+  animation: count-pop .7s ease-out; text-shadow: 0 2px 0 var(--panel); }
+.board-overlay .count.go { color: var(--accent); }
+@keyframes count-pop { 0% { transform: scale(1.6); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1); } }
+.board-overlay .paused { display: grid; justify-items: center; gap: 14px; padding: 22px 28px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--border); box-shadow: 0 12px 30px -12px rgba(0, 0, 0, .4); }
+.board-overlay .paused p { margin: 0; font: 800 1.8rem var(--font-display); }
+.clock-row { display: flex; align-items: center; gap: 10px; min-height: 38px; }
+.clock-row .clock { flex: 1; }
+.pause { padding: 6px 12px; font-size: 0.9rem; gap: 6px; margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { .board-overlay .count { animation: none; } }

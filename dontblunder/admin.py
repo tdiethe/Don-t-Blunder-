@@ -9,6 +9,7 @@ someone an admin. A player is an admin while signed in with a listed account.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 import statistics
 import time
@@ -16,6 +17,8 @@ import time
 from . import imports, profiles, trueskill
 from .db import Connection
 from .grading import classify
+
+logger = logging.getLogger("dontblunder")  # (``log`` is the audit log, below)
 
 ADMIN_SITES = ("lichess", "chesscom")
 PAGE = 50
@@ -28,6 +31,7 @@ PUZZLE_SORTS = {
     "source": ("source", "asc"),
     "rating": ("mu", "desc"),
     "sd": ("sigma", "desc"),
+    "low": ("mu - 2 * sigma", "desc"),  # rating − 2σ: a level the puzzle is ~97.5% sure to be above
     "played": ("attempts", "desc"),
     # Unplayed puzzles have no success rate: they go last whichever way round.
     "safe": ("CASE WHEN attempts > 0 THEN 1.0 * passes / attempts END", "asc"),
@@ -54,13 +58,31 @@ class AdminError(ValueError):
     pass
 
 
-def admins_from_env(env=os.environ) -> set[tuple[str, str]]:
-    out = set()
-    for item in env.get("ADMINS", "").split(","):
-        provider, _, name = item.strip().partition(":")
+def parse_admins(value: str) -> tuple[set[tuple[str, str]], list[str]]:
+    """``ADMINS`` → ({(provider, username)}, [ignored entries])."""
+    valid, ignored = set(), []
+    for item in (value or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        provider, _, name = item.partition(":")
         if provider.lower() in ADMIN_SITES and name.strip():
-            out.add((provider.lower(), name.strip().lower()))
-    return out
+            valid.add((provider.lower(), name.strip().lower()))
+        else:
+            ignored.append(item)
+    return valid, ignored
+
+
+_warned: set[str] = set()
+
+
+def admins_from_env(env=os.environ) -> set[tuple[str, str]]:
+    valid, ignored = parse_admins(env.get("ADMINS", ""))
+    for item in ignored:
+        if item not in _warned:  # once per instance, in the Vercel logs
+            _warned.add(item)
+            logger.warning("ADMINS: ignoring %r: write it as lichess:<username> or chesscom:<username>", item)
+    return valid
 
 
 def is_admin(conn: Connection, user: dict | None, env=os.environ) -> bool:
@@ -133,9 +155,9 @@ def overview(conn: Connection) -> dict:
                                 (week,)),
         },
         "activity": {
-            "attempts_day": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE created_at >= ?", (day,)),
-            "attempts_week": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE created_at >= ?", (week,)),
-            "attempts_total": _one(conn, "SELECT COUNT(*) AS n FROM attempts"),
+            "attempts_day": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE created_at >= ? AND outcome <> 'skip'", (day,)),
+            "attempts_week": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE created_at >= ? AND outcome <> 'skip'", (week,)),
+            "attempts_total": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE outcome <> 'skip'"),
             "storm_day": _one(conn, "SELECT COUNT(*) AS n FROM storm_runs WHERE started_at >= ?",
                               (now - 86400,)),
             "storm_week": _one(conn, "SELECT COUNT(*) AS n FROM storm_runs WHERE started_at >= ?",
@@ -227,8 +249,11 @@ def puzzle(conn: Connection, position_id: int) -> dict | None:
                                "engine_depth", "attempts", "passes", "disabled")}
     out.update(
         created_at=str(pos["created_at"])[:16], elo=_elo(pos["mu"]), sd=_sd(pos["sigma"]),
-        timeouts=_one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE position_id = ? AND uci = ''",
+        timeouts=_one(conn, """SELECT COUNT(*) AS n FROM attempts
+                               WHERE position_id = ? AND uci = '' AND outcome <> 'skip'""",
                       (position_id,)),
+        skips=_one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE position_id = ? AND outcome = 'skip'",
+                   (position_id,)),
         storm_seen=_one(conn, "SELECT COUNT(*) AS n FROM storm_moves WHERE position_id = ?", (position_id,)),
         imported_by=_one(conn, "SELECT COUNT(*) AS n FROM user_positions WHERE position_id = ?", (position_id,)),
         moves=moves, history=history, recent=recent,
@@ -309,6 +334,9 @@ def user(conn: Connection, public_id: str) -> dict:
             "fast_passes": sum(1 for t in passes if t < 3.0),
             "storm_best": out["storm"]["all_time"],
             "imports": _one(conn, "SELECT COUNT(*) AS n FROM imports WHERE user_id = ?", (u["id"],)),
+            # Pausing sets a puzzle aside unrated: lots of skips can mean dodging hard ones.
+            "skips": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE user_id = ? AND outcome = 'skip'",
+                          (u["id"],)),
         },
         log=_log_for(conn, f"player:{public_id}"),
     )
