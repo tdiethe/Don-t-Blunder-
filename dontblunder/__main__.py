@@ -132,6 +132,14 @@ def cmd_stats(args) -> None:
         print(json.dumps(out))
 
 
+def cmd_recheck(args) -> None:
+    from .recheck import recheck
+
+    stats = recheck(db.connect(args.db), args.minutes, depth=args.depth, workers=args.workers,
+                    threads=args.threads, hash_mb=args.hash, limit=args.limit)
+    print(json.dumps(stats.__dict__))
+
+
 def cmd_rerate(args) -> None:
     from .service import rerate
 
@@ -235,6 +243,12 @@ def main(argv: list[str] | None = None) -> None:
     sp = sub.add_parser("stats", help="puzzle counts by source (JSON), or one source's count")
     sp.add_argument("--source", help="print just this source's puzzle count")
     sp.set_defaults(func=cmd_stats)
+
+    sp = sub.add_parser("recheck", help="re-verify puzzles analysed before move verification "
+                                        "(most-played first); then run rerate")
+    sp.add_argument("--minutes", type=float, default=10, help="time budget")
+    engine_args(sp)
+    sp.set_defaults(func=cmd_recheck)
 
     sp = sub.add_parser("rerate", help="recompute all ratings by replaying every rated attempt")
     sp.set_defaults(func=cmd_rerate)

@@ -32,6 +32,10 @@ on:
         description: "Bulk mode: mine this many months at once, one job each (1-4; multiplies the minutes used)"
         required: true
         default: "1"
+      recheck:
+        description: "Minutes to spend re-verifying older puzzles first (most-played first)"
+        required: true
+        default: "10"
       remove_demo:
         description: "Remove the synthetic demo puzzles once there are 100+ real ones"
         type: boolean
@@ -108,6 +112,7 @@ jobs:
       MINUTES: ${{ inputs.minutes || '25' }}
       DEPTH: ${{ inputs.depth || '12' }}
       MONTHS: ${{ matrix.month || inputs.months || '' }}
+      RECHECK: ${{ inputs.recheck || '10' }}
       FIRST: ${{ matrix.month == '' || matrix.month == fromJSON(needs.plan.outputs.jobs)[0] }}
       REMOVE_DEMO: ${{ github.event_name == 'schedule' || inputs.remove_demo }}
     steps:
@@ -125,6 +130,17 @@ jobs:
       - name: Import players' games first
         if: ${{ env.FIRST == 'true' }}
         run: python -m dontblunder process-imports --minutes 10 --workers "$(nproc)"
+
+      - name: Re-verify older puzzles
+        if: ${{ env.FIRST == 'true' && env.RECHECK != '0' }}
+        run: |
+          [[ "$RECHECK" =~ ^[0-9]+$ ]] || { echo "::error::recheck must be a whole number of minutes"; exit 1; }
+          python -m dontblunder recheck --minutes "$RECHECK" --workers "$(nproc)" | tee recheck.log
+          out=$(tail -1 recheck.log)
+          # Results changed: rebuild ratings from the corrected outcomes.
+          if [ "$(echo "$out" | python -c 'import json,sys; print(json.load(sys.stdin)["regraded"])')" != "0" ]; then
+            python -m dontblunder rerate
+          fi
 
       - name: Mine puzzles
         run: |

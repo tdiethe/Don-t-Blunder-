@@ -88,9 +88,11 @@
   </table>
   <p>These bands are lichess's own inaccuracy / mistake / blunder thresholds, so they should feel
     familiar. In most positions several moves are safe, and often the obvious one is the trap.</p>
-  <p>Stockfish checks every move at depth 12. In testing, depth 12 gave the same pass / inaccurate /
-    fail verdict as depth 16 on 98.7% of moves, and never turned a pass into a fail. It's also about
-    16 times faster, which lets us analyse far more games.</p>
+  <p>Stockfish checks every move at depth 12, then re-checks the top few moves one at a time, deeper.
+    Every move is graded against the best one, so that reference has to be right: a single
+    overrated line would make good moves look like mistakes. In testing, depth 12 gave the same pass / inaccurate /
+    fail verdict as depth 16 on 98.7% of moves, at about a sixteenth of the cost, which lets us analyse
+    far more games.</p>
 
   <h2 id="trueskill">Ratings: you against the puzzle</h2>
   <p>Every attempt is treated as a game between you and the puzzle. Safe means you win, Blunder??
