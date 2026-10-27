@@ -46,7 +46,13 @@ machine or a VM, writing into the same Postgres database.
 5. **Game imports (optional).** To start analysing a player's imported games
    straight away instead of once a day, add `GITHUB_DISPATCH_TOKEN`: see
    [import-games.md](import-games.md).
-6. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
+6. **Admins.** Add `ADMINS` with the Lichess or Chess.com accounts that may use
+   `/admin`, comma-separated, e.g. `lichess:tdiethe` (see [admin.md](admin.md)).
+7. **Donations (optional).** Add `DONATE_URL`, an `https://` link to your
+   Ko-fi, Buy Me a Coffee, GitHub Sponsors or Stripe Payment Link page. The
+   footer's **Donate** link (and a line on the home page) appear only once it's
+   set; `/donate` redirects there.
+8. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
 **Checking a deployment:** open `/api/health`, e.g.

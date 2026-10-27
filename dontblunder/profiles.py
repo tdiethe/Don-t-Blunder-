@@ -78,8 +78,8 @@ def _identities(conn: Connection, user_ids: list[str]) -> dict[str, list[dict]]:
     return out
 
 
-# Players who may appear in public: signed in, and not opted out.
-PUBLIC_USERS = ("SELECT id FROM users WHERE leaderboard = 1 "
+# Players who may appear in public: signed in, not opted out, not blocked.
+PUBLIC_USERS = ("SELECT id FROM users WHERE leaderboard = 1 AND blocked_at IS NULL "
                 "AND id IN (SELECT user_id FROM identities)")
 
 

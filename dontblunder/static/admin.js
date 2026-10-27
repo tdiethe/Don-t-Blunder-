@@ -1,0 +1,403 @@
+// The admin area. Views live in the URL hash: #overview, #puzzles?sort=…,
+// #puzzle/123, #users?q=…, #user/<public id>, #imports, #log.
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const PROVIDERS = { lichess: "Lichess", google: "Google", chesscom: "Chess.com" };
+const n = (v) => (v ?? 0).toLocaleString();
+const pct = (v) => (v === null || v === undefined ? "–" : `${Math.round(100 * v)}%`);
+
+function ago(t) {
+  if (!t) return "–";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago`
+    : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
+}
+
+function dur(s) {
+  if (s === null || s === undefined) return "–";
+  return s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : res.statusText);
+  return data;
+}
+
+function flash(msg) {
+  $("flash").textContent = msg;
+  $("flash").hidden = !msg;
+}
+
+function stat(value, label) { return `<div><b class="mono">${value}</b>${label}</div>`; }
+
+function route() {
+  const [path, query] = location.hash.slice(1).split("?");
+  const [name, arg] = (path || "overview").split("/");
+  return { name, arg: arg ? decodeURIComponent(arg) : null, params: new URLSearchParams(query || "") };
+}
+
+function setHash(name, params) {
+  const q = new URLSearchParams([...params].filter(([, v]) => v !== "" && v !== null)).toString();
+  location.hash = name + (q ? `?${q}` : "");
+}
+
+// --- Overview --------------------------------------------------------------
+
+async function overview() {
+  const o = await api("/api/admin/overview");
+  const p = o.puzzles, u = o.players, a = o.activity, im = o.imports;
+  return `
+    <section class="panel section"><h2>Puzzles</h2>
+      <div class="stat-row">${stat(n(p.total), "puzzles")}${stat(n(p.active), "in play")}
+        ${stat(n(p.disabled), "taken out")}${stat(n(p.unplayed), "never played")}
+        ${stat(n(p.settled), "rating settled")}${stat(pct(p.pass_rate), "of attempts safe")}</div>
+      <table><tr><td>Source</td><td class="num">Puzzles</td><td class="num">In play</td></tr>
+        ${p.by_source.map((s) => `<tr><td><a href="#puzzles?source=${encodeURIComponent(s.source)}">${esc(s.source)}</a></td>
+          <td class="num">${n(s.n)}</td><td class="num">${n(s.active)}</td></tr>`).join("")}</table>
+    </section>
+    <div class="two-col">
+      <section class="panel section"><h2>Players</h2>
+        <div class="stat-row compact">${stat(n(u.total), "players")}${stat(n(u.signed_in), "signed in")}
+          ${stat(n(u.active_week), "active this week")}${stat(n(u.blocked), `<a href="#users?status=blocked">blocked</a>`)}</div>
+      </section>
+      <section class="panel section"><h2>Activity</h2>
+        <div class="stat-row compact">${stat(n(a.attempts_day), "puzzles today")}${stat(n(a.attempts_week), "this week")}
+          ${stat(n(a.attempts_total), "all time")}${stat(n(a.storm_day), "Storms today")}${stat(n(a.storm_week), "this week")}</div>
+      </section>
+    </div>
+    <section class="panel section"><h2>Suggestions</h2>
+      <p>${o.feedback_new ? `<b>${n(o.feedback_new)}</b> new. <a href="#feedback">Read them →</a>` : "No new suggestions."}</p></section>
+    <section class="panel section"><h2>Import backlog</h2>${importCounts(im)}
+      <p><a href="#imports">Manage imports and mining →</a></p></section>`;
+}
+
+// --- Puzzles ---------------------------------------------------------------
+
+const PUZZLE_SORTS = [["newest", "Newest"], ["rating", "Hardest (rating)"], ["easiest", "Easiest"],
+  ["attempts", "Most played"], ["hardest_rate", "Lowest success rate"], ["uncertain", "Least certain"]];
+
+async function puzzles(params) {
+  const d = await api(`/api/admin/puzzles?${params}`);
+  const offset = Number(params.get("offset") || 0);
+  const opt = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+  return `
+    <form id="filters" class="filters">
+      <input name="q" placeholder="Puzzle id, player or game URL" value="${esc(params.get("q") || "")}">
+      <select name="source">${opt([["", "All sources"], ...d.sources.map((s) => [s, s])], params.get("source") || "")}</select>
+      <select name="status">${opt([["", "Any status"], ["active", "In play"], ["disabled", "Taken out"], ["unplayed", "Never played"]], params.get("status") || "")}</select>
+      <select name="sort">${opt(PUZZLE_SORTS, params.get("sort") || "newest")}</select>
+      <button type="submit">Filter</button>
+    </form>
+    <p class="small">${n(d.total)} puzzles${d.total > d.rows.length ? `, showing ${offset + 1}–${offset + d.rows.length}` : ""}</p>
+    <div class="panel board-table table-scroll"><table>
+      <tr><td class="num">#</td><td>Blunder</td><td>Game</td><td class="num">Rating</td><td class="num">Played</td><td class="num">Safe</td><td></td></tr>
+      ${d.rows.map((r) => `<tr class="${r.disabled ? "muted-row" : ""}">
+        <td class="num"><a href="#puzzle/${r.id}">${r.id}</a></td>
+        <td><a href="#puzzle/${r.id}">${esc(r.blunder_san)}??</a> <span class="small">−${Math.round(r.blunder_loss)}%</span></td>
+        <td class="small">${esc(r.white || "?")} – ${esc(r.black || "?")}<br>${esc(r.source)}</td>
+        <td class="num">${r.elo}<span class="small"> ±${2 * r.sd}</span></td>
+        <td class="num">${r.attempts}</td><td class="num">${pct(r.pass_rate)}</td>
+        <td>${r.disabled ? '<span class="status failed">out</span>' : ""}</td></tr>`).join("")}
+    </table></div>
+    ${pager("puzzles", params, offset, d.rows.length, d.total)}`;
+}
+
+function pager(name, params, offset, count, total) {
+  const go = (o) => { const p = new URLSearchParams(params); p.set("offset", o); return `#${name}?${p}`; };
+  return `<p class="pager">${offset > 0 ? `<a href="${go(Math.max(0, offset - 50))}">← Previous</a>` : ""}
+    ${offset + count < total ? `<a href="${go(offset + 50)}">Next →</a>` : ""}</p>`;
+}
+
+async function puzzle(id) {
+  const p = await api(`/api/admin/puzzles/${encodeURIComponent(id)}`);
+  const best = p.moves[0];
+  const plays = p.moves.reduce((s, m) => s + m.played, 0);
+  const html = `
+    <p><a href="#puzzles">← All puzzles</a></p>
+    <div class="admin-head"><h2>Puzzle ${p.id} ${p.disabled ? '<span class="status failed">taken out of play</span>' : ""}</h2>
+      <button id="toggle" class="${p.disabled ? "" : "danger"}">${p.disabled ? "Put back in play" : "Take out of play"}</button></div>
+    <div class="admin-puzzle">
+      <div><div class="board-wrap"><div id="pboard" class="board"></div></div>
+        <p class="small mono fen">${esc(p.fen)}</p></div>
+      <div>
+        <div class="stat-row compact">${stat(p.elo, `rating <span class="small">± ${2 * p.sd}</span>`)}
+          ${stat(n(p.attempts), "rated attempts")}${stat(pct(p.attempts ? p.passes / p.attempts : null), "safe")}
+          ${stat(n(p.timeouts), "timeouts")}${stat(n(p.storm_seen), "Storm views")}</div>
+        <table class="facts">
+          <tr><td>Blunder</td><td><b>${esc(p.blunder_san)}??</b> threw away ${Math.round(p.blunder_loss)}% (red arrow); best ${esc(best.san)} (green)</td></tr>
+          <tr><td>Game</td><td>${esc(p.white || "?")} – ${esc(p.black || "?")}${p.mover_elo ? ` · blunderer ${p.mover_elo}` : ""}
+            ${p.time_control ? ` · ${esc(p.time_control)}` : ""}${p.game_url ? ` · <a href="${esc(p.game_url)}" target="_blank" rel="noopener">game</a>` : ""}</td></tr>
+          <tr><td>Safe moves</td><td>${p.n_ok} of ${p.n_legal} legal moves</td></tr>
+          <tr><td>Source</td><td>${esc(p.source)} · depth ${p.engine_depth} · added ${esc(p.created_at)}
+            ${p.occurrences > 1 ? ` · seen in ${p.occurrences} games` : ""}${p.imported_by ? ` · in ${p.imported_by} players' imports` : ""}</td></tr>
+        </table>
+      </div>
+    </div>
+    <section class="panel section"><h2>Rating</h2>
+      ${p.history.length > 1 ? `<div id="pchart" class="chart-wrap"></div>
+        <p class="small chart-legend"><span class="key line-key"></span> puzzle rating
+        <span class="key band-key"></span> 95% range (± 2σ). Every rated attempt updates the puzzle too.</p>`
+        : "<p>No rated attempts yet.</p>"}
+    </section>
+    <section class="panel section"><h2>What players played</h2><div class="table-scroll"><table>
+      <tr><td>Move</td><td class="num">Win%</td><td></td><td class="num">Played</td><td class="share"></td><td class="num">Avg. time</td></tr>
+      ${p.moves.map((m) => `<tr class="${m.uci === p.blunder_uci ? "you" : ""}"><td>${esc(m.san)}${m.uci === p.blunder_uci ? " ⟵ game" : ""}</td>
+        <td class="num">${Math.round(m.win)}</td><td><span class="tag ${m.classification}">${m.classification}</span></td>
+        <td class="num">${m.played || ""}</td>
+        <td class="share">${m.played ? `<span class="bar" style="width:${(100 * m.played) / Math.max(plays, 1)}%"></span>` : ""}</td>
+        <td class="num">${m.avg_time ?? ""}${m.avg_time ? " s" : ""}</td></tr>`).join("")}
+    </table></div></section>
+    <section class="panel section"><h2>Recent attempts</h2>${p.recent.length ? `<div class="table-scroll"><table>
+      <tr><td>When</td><td>Player</td><td class="num">Their rating</td><td>Move</td><td>Result</td><td class="num">Time</td><td>Clock</td></tr>
+      ${p.recent.map((a) => `<tr><td class="small">${esc(a.created_at)}</td><td><a href="#user/${encodeURIComponent(a.player)}">${esc(a.name)}</a></td>
+        <td class="num">${a.user_elo ?? "–"}</td><td>${esc(a.played || "–")}</td>
+        <td>${a.timed_out ? "time" : esc(a.outcome)}${a.rated ? "" : " <span class=\"small\">(unrated)</span>"}</td>
+        <td class="num">${a.time_used.toFixed(1)} / ${Math.round(a.time_limit)} s</td><td class="small">${esc(a.clock_mode || "")}</td></tr>`).join("")}
+    </table></div>` : "<p>None yet.</p>"}</section>
+    ${logSection(p.log)}`;
+  return { html, after: () => {
+    const board = new Board($("pboard"), { onMove: () => {} });
+    board.setPieceImages(PIECE_SETS[chosenPieceSet()].images);
+    board.set(p.fen, []);
+    board.setInteractive(false);
+    board.arrows([{ uci: p.blunder_uci, color: "#d32f2f" }, { uci: best.uci, color: "#2e7d32" }]);
+    if (p.history.length > 1) RatingChart.attach($("pchart"), p.history, { score: false, unit: "attempt" });
+    $("toggle").onclick = async () => {
+      const reason = p.disabled ? "" : prompt("Why take this puzzle out of play? (kept in the admin log)", "");
+      if (reason === null) return;
+      await api(`/api/admin/puzzles/${p.id}`, { disabled: !p.disabled, reason });
+      show();
+    };
+  } };
+}
+
+// --- Players ---------------------------------------------------------------
+
+async function users(params) {
+  const d = await api(`/api/admin/users?${params}`);
+  const offset = Number(params.get("offset") || 0);
+  const opt = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v === cur ? " selected" : ""}>${l}</option>`).join("");
+  return `
+    <form id="filters" class="filters">
+      <input name="q" placeholder="Name, username or public id" value="${esc(params.get("q") || "")}">
+      <select name="status">${opt([["", "Everyone"], ["signed_in", "Signed in"], ["guests", "Guests"], ["blocked", "Blocked"]], params.get("status") || "")}</select>
+      <select name="sort">${opt([["newest", "Newest"], ["score", "Leaderboard score"], ["rating", "Rating"], ["attempts", "Most played"]], params.get("sort") || "newest")}</select>
+      <button type="submit">Filter</button>
+    </form>
+    <p class="small">${n(d.total)} players${d.total > d.rows.length ? `, showing ${offset + 1}–${offset + d.rows.length}` : ""}</p>
+    <div class="panel board-table table-scroll"><table>
+      <tr><td>Player</td><td>Accounts</td><td class="num">Rating</td><td class="num">Score</td><td class="num">Played</td><td>Joined</td><td></td></tr>
+      ${d.rows.map((r) => `<tr><td><a href="#user/${encodeURIComponent(r.player)}">${esc(r.name)}</a></td>
+        <td class="small">${r.accounts.map((a) => `${PROVIDERS[a.provider] || a.provider}${a.provider === "google" ? "" : `: ${esc(a.username)}`}`).join("<br>") || "guest"}</td>
+        <td class="num">${r.elo}<span class="small"> ±${2 * r.sd}</span></td><td class="num">${r.score}</td>
+        <td class="num">${r.attempts}</td><td class="small">${esc(r.created_at)}</td>
+        <td>${r.blocked ? '<span class="status failed">blocked</span>' : ""}</td></tr>`).join("")}
+    </table></div>
+    ${pager("users", params, offset, d.rows.length, d.total)}`;
+}
+
+async function user(pid) {
+  const u = await api(`/api/admin/users/${encodeURIComponent(pid)}`);
+  const s = u.signals;
+  const html = `
+    <p><a href="#users">← All players</a></p>
+    <div class="admin-head"><h2>${esc(u.name)} ${u.blocked ? '<span class="status failed">blocked</span>' : ""}
+      ${u.is_admin ? '<span class="status running">admin</span>' : ""}</h2>
+      ${u.signed_in && u.leaderboard && !u.blocked ? `<a href="/player/${encodeURIComponent(pid)}" target="_blank">Public page ↗</a>` : ""}</div>
+    <p class="small">${u.accounts.map((a) => `${PROVIDERS[a.provider] || a.provider}: ${esc(a.username || "")}`).join(" · ") || "Guest"} · playing since ${esc(u.since)}</p>
+    ${u.blocked ? `<p class="notice">Blocked ${ago(u.blocked_at)}: ${esc(u.blocked_reason)}</p>` : ""}
+    <div class="stat-row">${stat(`${u.rating.elo}`, `rating <span class="small">± ${2 * u.rating.sigma_elo}</span>`)}
+      ${stat(u.rating.score, "leaderboard score")}${stat(n(u.attempts), "rated puzzles")}
+      ${stat(u.storm.all_time, "Storm best")}${stat(n(u.your_puzzles), "puzzles from imports")}</div>
+    <section class="panel section"><h2>Fair-play signals</h2>
+      <div class="stat-row compact">${stat(pct(s.pass_rate), "safe")}${stat(s.median_pass_time ?? "–", "median solve (s)")}
+        ${stat(n(s.fast_passes), "solves under 3 s")}${stat(s.storm_best, "Storm best")}${stat(n(s.imports), "imports")}</div>
+      <p class="small">A high success rate with very fast solves on hard puzzles is worth a closer look; on its
+        own it can just mean a strong player. Check the recent puzzles below.</p>
+    </section>
+    ${u.history.length > 1 ? `<section class="panel section"><h2>Rating</h2><div id="uchart" class="chart-wrap"></div>
+      <p class="small chart-legend"><span class="key line-key"></span> rating <span class="key band-key"></span> 95% range
+      <span class="key score-key"></span> leaderboard score</p></section>` : ""}
+    ${u.recent.length ? `<section class="panel section"><h2>Recent puzzles</h2><div class="table-scroll"><table>
+      <tr><td>Puzzle</td><td>Result</td><td>Played</td><td class="num">Time</td></tr>
+      ${u.recent.map((a) => `<tr><td><a href="#puzzle/${a.position_id}">${a.position_id}</a></td>
+        <td>${a.timed_out ? "time" : esc(a.outcome)}</td><td>${esc(a.played || "–")}</td>
+        <td class="num">${a.time_used.toFixed(1)} / ${Math.round(a.time_limit)} s</td></tr>`).join("")}
+    </table></div></section>` : ""}
+    <section class="panel section"><h2>${u.blocked ? "Unblock" : "Block this account"}</h2>
+      ${u.is_admin ? "<p>Admins can't be blocked here: remove them from ADMINS first.</p>" : `
+      <p class="small">${u.blocked ? "They'll be able to play again and reappear on leaderboards."
+        : "They won't be able to play, import or change settings, and they disappear from leaderboards and their public page. They can still sign out and delete their data."}</p>
+      <form id="block-form" class="inline"><input id="reason" placeholder="${u.blocked ? "Note (optional)" : "Reason, e.g. engine use reported by …"}" ${u.blocked ? "" : "required"}>
+        <button type="submit" class="${u.blocked ? "" : "danger"}">${u.blocked ? "Unblock" : "Block"}</button></form>`}
+    </section>
+    ${logSection(u.log)}`;
+  return { html, after: () => {
+    if (u.history.length > 1) RatingChart.attach($("uchart"), u.history);
+    const form = $("block-form");
+    if (form) form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!u.blocked && !confirm(`Block ${u.name}?`)) return;
+      try {
+        await api(`/api/admin/users/${encodeURIComponent(pid)}/${u.blocked ? "unblock" : "block"}`, { reason: $("reason").value });
+        flash(u.blocked ? "Unblocked." : "Blocked.");
+        show();
+      } catch (err) { flash(err.message); }
+    };
+  } };
+}
+
+// --- Imports & mining ------------------------------------------------------
+
+function importCounts(c) {
+  return `<div class="stat-row compact">${stat(n(c.queued), "waiting")}${stat(n(c.running), "running")}
+    ${stat(n(c.games_queued), "games in backlog")}${stat(c.oldest_wait ? dur(c.oldest_wait) : "–", "oldest wait")}
+    ${stat(dur(c.typical_seconds), "typical run")}${stat(n(c.done), "done")}${stat(n(c.failed), "failed")}</div>
+    <p class="small">${c.worker_on_demand ? "Imports start the worker straight away (GITHUB_DISPATCH_TOKEN is set)."
+      : "No GITHUB_DISPATCH_TOKEN: imports wait for the daily mining run. See docs/import-games.md."}</p>`;
+}
+
+async function importsView(params) {
+  const d = await api(`/api/admin/imports?${params}`);
+  const status = params.get("status") || "";
+  return `
+    <section class="panel section"><div class="admin-head"><h2>Players' imports</h2>
+      <button id="start-worker" class="btn secondary">Start the worker now</button></div>
+      ${importCounts(d.counts)}</section>
+    <div class="tabs small-tabs">${[["", "All"], ["queued", "Waiting"], ["running", "Running"], ["failed", "Failed"], ["done", "Done"]].map(([v, l]) =>
+      `<a href="#imports${v ? `?status=${v}` : ""}" class="tab${v === status ? " on" : ""}">${l}</a>`).join("")}</div>
+    <div class="panel board-table table-scroll"><table>
+      <tr><td class="num">#</td><td>Player</td><td>Account</td><td class="num">Games</td><td>Status</td><td class="num">Puzzles</td><td>Requested</td><td>Took</td><td></td></tr>
+      ${d.rows.map((r) => `<tr><td class="num">${r.id}</td><td><a href="#user/${encodeURIComponent(r.player)}">${esc(r.name)}</a></td>
+        <td>${PROVIDERS[r.provider] || r.provider}: ${esc(r.username)}</td>
+        <td class="num">${r.games ? `${r.games}/` : ""}${r.max_games}</td>
+        <td><span class="status ${r.status === "done" ? "done" : r.status === "failed" ? "failed" : r.status === "running" ? "running" : ""}">${r.status}</span>
+          ${r.error ? `<div class="small">${esc(r.error)}</div>` : ""}</td>
+        <td class="num">${r.puzzles}</td><td class="small">${ago(r.requested_at)}</td>
+        <td class="small">${r.started_at && r.finished_at ? dur(r.finished_at - r.started_at) : r.started_at ? `running ${dur(Date.now() / 1000 - r.started_at)}` : ""}</td>
+        <td>${r.status === "failed" ? `<button class="linkish" data-retry="${r.id}">Retry</button>` : ""}
+          ${r.status === "queued" ? `<button class="linkish" data-cancel="${r.id}">Cancel</button>` : ""}</td></tr>`).join("") ||
+        `<tr><td colspan="9">No imports${status ? ` with status ${esc(status)}` : ""}.</td></tr>`}
+    </table></div>
+    <section class="panel section"><h2>Background mining (lichess database)</h2>
+      ${d.mining.length ? `<div class="table-scroll"><table><tr><td>File</td><td class="num">Games read</td><td class="num">Puzzles</td><td>Status</td><td>Updated</td></tr>
+        ${d.mining.map((m) => `<tr><td class="small mono">${esc(m.source_file.replace(/^.*\//, ""))}</td><td class="num">${n(m.games_seen)}</td>
+          <td class="num">${n(m.puzzles_added)}</td><td>${m.finished ? "finished" : "in progress"}</td><td class="small">${esc(m.updated_at)}</td></tr>`).join("")}</table></div>`
+        : "<p>No mining runs yet. They're done by the daily “Mine lichess puzzles” GitHub Action.</p>"}
+    </section>`;
+}
+
+function afterImports() {
+  $("start-worker").onclick = async () => {
+    const r = await api("/api/admin/imports/start-worker", {});
+    flash(r.started ? "Worker started: it usually picks up within a minute." : "Couldn't start the worker (no GITHUB_DISPATCH_TOKEN, or GitHub refused).");
+    show();
+  };
+  $("view").onclick = async (e) => {
+    const retry = e.target.dataset.retry, cancel = e.target.dataset.cancel;
+    if (!retry && !cancel) return;
+    try {
+      await api(`/api/admin/imports/${retry || cancel}/${retry ? "retry" : "cancel"}`, {});
+      show();
+    } catch (err) { flash(err.message); }
+  };
+}
+
+// --- Suggestions -----------------------------------------------------------
+
+async function feedbackView(params) {
+  const status = params.get("status") ?? "new";
+  const d = await api(`/api/admin/feedback?status=${encodeURIComponent(status)}`);
+  return `
+    <div class="tabs small-tabs">${[["new", `New (${d.new})`], ["done", `Done (${d.done})`], ["all", "All"]].map(([v, l]) =>
+      `<a href="#feedback?status=${v}" class="tab${v === status ? " on" : ""}">${l}</a>`).join("")}</div>
+    ${d.rows.map((f) => `<section class="panel section feedback-item">
+      <div class="admin-head"><span class="small">${ago(f.created_at)}${f.page ? ` · from <span class="mono">${esc(f.page)}</span>` : ""}
+        · ${f.player ? `<a href="#user/${encodeURIComponent(f.player)}">${esc(f.name)}</a>` : "no player"}
+        ${f.contact ? ` · reply to <b>${esc(f.contact)}</b>` : ""}</span>
+        <button class="btn secondary" data-feedback="${f.id}" data-status="${f.status === "new" ? "done" : "new"}">
+          ${f.status === "new" ? "Mark done" : "Mark new"}</button></div>
+      <p class="feedback-text">${esc(f.message)}</p></section>`).join("") || "<p>Nothing here.</p>"}`;
+}
+
+function afterFeedback() {
+  $("view").onclick = async (e) => {
+    const btn = e.target.closest("[data-feedback]");
+    if (!btn) return;
+    await api(`/api/admin/feedback/${btn.dataset.feedback}`, { status: btn.dataset.status });
+    show();
+  };
+}
+
+// --- Log -------------------------------------------------------------------
+
+const ACTIONS = { block: "blocked", unblock: "unblocked", disable_puzzle: "took out of play",
+  enable_puzzle: "put back in play", retry_import: "retried", cancel_import: "cancelled",
+  start_worker: "started the import worker", feedback_done: "marked done", feedback_new: "marked new" };
+
+function target(t) {
+  const [kind, id] = t.split(":");
+  if (kind === "player") return `<a href="#user/${encodeURIComponent(id)}">player ${esc(id)}</a>`;
+  if (kind === "puzzle") return `<a href="#puzzle/${encodeURIComponent(id)}">puzzle ${esc(id)}</a>`;
+  if (kind === "import") return `import ${esc(id)}`;
+  if (kind === "feedback") return `<a href="#feedback?status=all">suggestion ${esc(id)}</a>`;
+  return esc(t);
+}
+
+function logRows(rows) {
+  return rows.map((e) => `<tr><td class="small">${ago(e.at)}</td><td>${esc(e.admin)}</td>
+    <td>${ACTIONS[e.action] || esc(e.action)} ${e.target === "imports" ? "" : target(e.target)}</td>
+    <td class="small">${esc(e.detail || "")}</td></tr>`).join("");
+}
+
+function logSection(rows) {
+  return rows.length ? `<section class="panel section"><h2>Admin log</h2><table>${logRows(rows)}</table></section>` : "";
+}
+
+async function logView() {
+  const rows = await api("/api/admin/log");
+  return `<div class="panel board-table table-scroll"><table>
+    <tr><td>When</td><td>Admin</td><td>Action</td><td>Note</td></tr>
+    ${logRows(rows) || '<tr><td colspan="4">Nothing yet.</td></tr>'}</table></div>`;
+}
+
+// --- Routing ---------------------------------------------------------------
+
+async function show() {
+  const { name, arg, params } = route();
+  const tab = { puzzle: "puzzles", user: "users" }[name] || name;
+  for (const a of $("admin-tabs").querySelectorAll("a")) {
+    a.setAttribute("aria-current", a.dataset.tab === tab ? "page" : "false");
+  }
+  const views = {
+    overview: () => overview(), puzzles: () => puzzles(params), puzzle: () => puzzle(arg),
+    users: () => users(params), user: () => user(arg), imports: () => importsView(params), log: () => logView(),
+    feedback: () => feedbackView(params),
+  };
+  try {
+    const out = await (views[name] || views.overview)();
+    const { html, after } = typeof out === "string" ? { html: out } : out;
+    $("view").innerHTML = html;
+    if (after) after();
+    if (name === "imports") afterImports();
+    if (name === "feedback") afterFeedback();
+    const filters = $("filters");
+    if (filters) filters.onsubmit = (e) => {
+      e.preventDefault();
+      setHash(name, new FormData(filters));
+    };
+  } catch (err) {
+    $("view").innerHTML = `<p class="notice">${esc(err.message)}</p>`;
+  }
+}
+
+$("flash").onclick = () => flash("");
+window.addEventListener("hashchange", () => { flash(""); show(); });
+Account.load().then((a) => a.render($("account")));
+show();

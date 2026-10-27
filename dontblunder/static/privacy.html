@@ -66,10 +66,21 @@
     join the shared pool and, like all puzzles, show the game's player names, ratings and a
     link. Analysis runs on GitHub Actions, which processes the games but doesn't keep them
     beyond the job's logs.</p>
+  <h3>When you send a suggestion</h3>
+  <p>Your message, the contact detail you give (if any, so we can reply), the page you came from,
+    and which player sent it. We keep suggestions until we've dealt with them, and delete them with
+    your other data if you ask.</p>
   <h3>Technical data</h3>
   <p>Like any website, our hosting provider receives your IP address, browser type and the pages
     you request. These logs are used to run and protect the service and are kept for a short
     period only. We don't use them to profile you.</p>
+  <p>To stop abuse (for example, scripts creating thousands of accounts), we count some requests
+    per network for an hour at a time. We store only a scrambled (salted, hashed) form of your IP
+    address for this, never the address itself, and clear old counts within two days.</p>
+  <h3>Donations</h3>
+  <p>If you donate, you do it on the payment provider's site, which handles your payment details
+    under its own privacy policy. We may receive your name, email and the amount from the provider,
+    and use them only to keep financial records and say thank you.</p>
   <h3>In the positions themselves</h3>
   <p>Positions come from the lichess open database (published under CC0) and from games players
     import. The game details we show can include the players' lichess usernames and ratings, and a link to the game. If
@@ -108,6 +119,12 @@
       running a competitive game. You can opt out at any time in Settings.</li>
   </ul>
 
+  <h2>Who at Don't Blunder?? can see it</h2>
+  <p>A small number of administrators can see account and gameplay data (as listed above) to
+    run the service: to fix bad puzzles, look into reports of cheating, and keep the import queue
+    moving. Every administrative action, such as blocking an account, is recorded in an audit
+    log.</p>
+
   <h2>Who processes it</h2>
   <ul>
     <li><b>Vercel</b> hosts the website.</li>
@@ -116,6 +133,7 @@
       sign in.</li>
     <li><b>GitHub</b> (Actions) runs the engine analysis of imported games.</li>
   </ul>
+  <p>If you donate, the payment provider you're sent to processes that payment.</p>
   <p>These providers may process data outside the UK, including in the United States. Where they
     do, the transfer is covered by the UK's adequacy regulations (such as the UK–US data bridge)
     or standard contractual clauses.</p>
@@ -135,11 +153,11 @@
 
   <h2 id="delete">Delete my data</h2>
   <p>This deletes the account in this browser: your rating, every attempt, your imports, your
-    sign-in links, Storm runs and sessions. Puzzles made from games you imported stay in the shared pool
+    sign-in links, Storm runs, suggestions and sessions. Puzzles made from games you imported stay in the shared pool
     but are no longer linked to you. It can't be undone. If you've used other browsers as a guest, each of those
     is a separate guest account.</p>
   <form method="post" action="/account/delete"
-        onsubmit="return confirm('Delete your rating, attempts and sign-in links for good?')">
+        data-confirm="Delete your rating, attempts and sign-in links for good?">
     <button type="submit" class="danger">Delete my data</button>
   </form>
 
@@ -156,7 +174,8 @@
 </main>
 
   <footer>
-    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+    <p class="site-links"><a href="/feedback">Suggestions</a><a href="/donate" data-donate hidden>Donate</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
   </footer>
+  <script src="/static/site.js"></script>
 </body>
 </html>

@@ -76,7 +76,7 @@ def pick(conn: Connection, user: dict, run_id: str, solved: int,
     ]
     for where, params in queries:
         rows = conn.execute(
-            f"""SELECT * FROM positions WHERE {where} AND id NOT IN ({in_run})
+            f"""SELECT * FROM positions WHERE disabled = 0 AND {where} AND id NOT IN ({in_run})
                 AND id <> COALESCE((SELECT current FROM storm_runs WHERE id = ?), -1)
                 ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
             (*params, run_id, run_id, target, CANDIDATES),

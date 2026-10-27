@@ -1,0 +1,446 @@
+"""The admin area: puzzles, players, imports and mining, and an audit log.
+
+Admins are listed in the ADMINS environment variable as ``provider:username``
+pairs (Lichess or Chess.com, whose usernames are unique), e.g.
+``ADMINS=lichess:tdiethe,chesscom:someone``. Nothing a request does can make
+someone an admin. A player is an admin while signed in with a listed account.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import os
+import statistics
+import time
+
+from . import imports, profiles, trueskill
+from .db import Connection
+from .grading import classify
+
+ADMIN_SITES = ("lichess", "chesscom")
+PAGE = 50
+SETTLED_SIGMA = 4.0  # a puzzle's rating is "settled" below this (matches players' "?")
+PUZZLE_SORTS = {
+    "newest": "id DESC",
+    "rating": "mu DESC",
+    "easiest": "mu ASC",
+    "attempts": "attempts DESC, id DESC",
+    "hardest_rate": "(CASE WHEN attempts > 0 THEN 1.0 * passes / attempts ELSE 2 END) ASC, attempts DESC",
+    "uncertain": "sigma DESC, id DESC",
+}
+USER_SORTS = {
+    "newest": "u.created_at DESC",
+    "rating": "u.mu DESC",
+    "score": "u.mu - 3 * u.sigma DESC",
+    "attempts": "u.attempts DESC",
+}
+
+
+class AdminError(ValueError):
+    pass
+
+
+def admins_from_env(env=os.environ) -> set[tuple[str, str]]:
+    out = set()
+    for item in env.get("ADMINS", "").split(","):
+        provider, _, name = item.strip().partition(":")
+        if provider.lower() in ADMIN_SITES and name.strip():
+            out.add((provider.lower(), name.strip().lower()))
+    return out
+
+
+def is_admin(conn: Connection, user: dict | None, env=os.environ) -> bool:
+    admins = admins_from_env(env)
+    if not user or not admins:
+        return False
+    return any((i["provider"], (i["username"] or "").lower()) in admins
+               for i in conn.execute("SELECT provider, username FROM identities WHERE user_id = ?",
+                                     (user["id"],)))
+
+
+def _log(conn: Connection, admin: dict, action: str, target, detail: str | None = None) -> None:
+    conn.execute("INSERT INTO admin_log (admin_id, action, target, detail, at) VALUES (?,?,?,?,?)",
+                 (admin["id"], action, str(target), detail, time.time()))
+
+
+def _since(conn: Connection, seconds: float):
+    """A parameter for comparing with CURRENT_TIMESTAMP columns (UTC) on either backend."""
+    t = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None) - dt.timedelta(seconds=seconds)
+    return t if conn.dialect == "postgres" else t.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _names(conn: Connection, user_ids: list[str]) -> dict[str, str]:
+    """Names to show admins: the public name, or "Guest"."""
+    ids = profiles._identities(conn, list(set(user_ids)))
+    users = {u: conn.execute("SELECT * FROM users WHERE id = ?", (u,)).fetchone() for u in ids}
+    return {u: profiles.public_name(users[u], ids[u]) if ids[u] else "Guest" for u in ids}
+
+
+def _elo(mu: float) -> int:
+    return round(trueskill.to_elo(mu))
+
+
+def _sd(sigma: float) -> int:
+    return round(sigma * trueskill.ELO_PER_MU)
+
+
+def _one(conn: Connection, sql: str, params=()) -> int:
+    return conn.execute(sql, params).fetchone()["n"] or 0
+
+
+# ---------------------------------------------------------------------------
+# Overview
+
+def overview(conn: Connection) -> dict:
+    now = time.time()
+    day, week = _since(conn, 86400), _since(conn, 7 * 86400)
+    by_source = conn.execute(
+        """SELECT source, COUNT(*) AS n, SUM(CASE WHEN disabled = 0 THEN 1 ELSE 0 END) AS active
+           FROM positions GROUP BY source ORDER BY n DESC""").fetchall()
+    p = conn.execute(
+        """SELECT COUNT(*) AS total, SUM(CASE WHEN disabled = 0 THEN 1 ELSE 0 END) AS active,
+                  SUM(CASE WHEN attempts = 0 THEN 1 ELSE 0 END) AS unplayed,
+                  SUM(CASE WHEN sigma <= ? THEN 1 ELSE 0 END) AS settled,
+                  SUM(attempts) AS attempts, SUM(passes) AS passes
+           FROM positions""", (SETTLED_SIGMA,)).fetchone()
+    return {
+        "puzzles": {
+            "total": p["total"] or 0, "active": p["active"] or 0,
+            "disabled": (p["total"] or 0) - (p["active"] or 0),
+            "unplayed": p["unplayed"] or 0, "settled": p["settled"] or 0,
+            "pass_rate": round((p["passes"] or 0) / p["attempts"], 3) if p["attempts"] else None,
+            "by_source": by_source,
+        },
+        "players": {
+            "total": _one(conn, "SELECT COUNT(*) AS n FROM users"),
+            "signed_in": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM identities"),
+            "blocked": _one(conn, "SELECT COUNT(*) AS n FROM users WHERE blocked_at IS NOT NULL"),
+            "active_week": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM attempts WHERE created_at >= ?",
+                                (week,)),
+        },
+        "activity": {
+            "attempts_day": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE created_at >= ?", (day,)),
+            "attempts_week": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE created_at >= ?", (week,)),
+            "attempts_total": _one(conn, "SELECT COUNT(*) AS n FROM attempts"),
+            "storm_day": _one(conn, "SELECT COUNT(*) AS n FROM storm_runs WHERE started_at >= ?",
+                              (now - 86400,)),
+            "storm_week": _one(conn, "SELECT COUNT(*) AS n FROM storm_runs WHERE started_at >= ?",
+                               (now - 7 * 86400,)),
+        },
+        "imports": import_counts(conn),
+        "feedback_new": _one(conn, "SELECT COUNT(*) AS n FROM feedback WHERE status = 'new'"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Puzzles
+
+def puzzles(conn: Connection, q: str = "", source: str = "", status: str = "",
+            sort: str = "newest", offset: int = 0, limit: int = PAGE) -> dict:
+    where, params = ["1 = 1"], []
+    q = (q or "").strip()
+    if q.isdigit():
+        where.append("id = ?")
+        params.append(int(q))
+    elif q:
+        where.append("(LOWER(white) LIKE ? OR LOWER(black) LIKE ? OR LOWER(game_url) LIKE ?)")
+        params += [f"%{q.lower()}%"] * 3
+    if source:
+        where.append("source = ?")
+        params.append(source)
+    if status == "disabled":
+        where.append("disabled = 1")
+    elif status == "active":
+        where.append("disabled = 0")
+    elif status == "unplayed":
+        where.append("attempts = 0")
+    w = " AND ".join(where)
+    total = _one(conn, f"SELECT COUNT(*) AS n FROM positions WHERE {w}", params)
+    rows = conn.execute(
+        f"""SELECT id, fen, blunder_san, blunder_loss, source, white, black, mover_elo, n_legal,
+                   n_ok, mu, sigma, attempts, passes, disabled, created_at
+            FROM positions WHERE {w} ORDER BY {PUZZLE_SORTS.get(sort, PUZZLE_SORTS['newest'])}
+            LIMIT ? OFFSET ?""", params + [min(limit, 200), max(offset, 0)]).fetchall()
+    for r in rows:
+        r.update(elo=_elo(r["mu"]), sd=_sd(r["sigma"]), created_at=str(r["created_at"])[:16],
+                 pass_rate=round(r["passes"] / r["attempts"], 3) if r["attempts"] else None)
+        del r["mu"], r["sigma"]
+    return {"total": total, "offset": offset, "rows": rows,
+            "sources": [r["source"] for r in conn.execute(
+                "SELECT DISTINCT source FROM positions ORDER BY source")]}
+
+
+def puzzle(conn: Connection, position_id: int) -> dict | None:
+    pos = conn.execute("SELECT * FROM positions WHERE id = ?", (position_id,)).fetchone()
+    if pos is None:
+        return None
+    moves = conn.execute(
+        "SELECT uci, san, cp, mate, win, loss FROM position_moves WHERE position_id = ? ORDER BY loss, win DESC",
+        (position_id,)).fetchall()
+    for m in moves:
+        m["classification"] = classify(m["loss"]).value
+    rated = conn.execute(
+        """SELECT pos_mu_before, pos_sigma_before, pos_mu_after, pos_sigma_after
+           FROM attempts WHERE position_id = ? AND rated = 1 ORDER BY id""", (position_id,)).fetchall()
+    history = ([{"n": 0, "elo": _elo(rated[0]["pos_mu_before"]), "sd": _sd(rated[0]["pos_sigma_before"])}] +
+               [{"n": i + 1, "elo": _elo(r["pos_mu_after"]), "sd": _sd(r["pos_sigma_after"])}
+                for i, r in enumerate(rated)]) if rated else []
+    played = {r["uci"]: r for r in conn.execute(
+        """SELECT uci, COUNT(*) AS n, AVG(time_used) AS avg_time,
+                  SUM(CASE WHEN timed_out = 1 THEN 1 ELSE 0 END) AS late
+           FROM attempts WHERE position_id = ? AND uci <> '' GROUP BY uci""", (position_id,))}
+    for m in moves:
+        p = played.get(m["uci"])
+        m["played"] = p["n"] if p else 0
+        m["avg_time"] = round(p["avg_time"], 1) if p and p["avg_time"] is not None else None
+    recent = conn.execute(
+        """SELECT a.id, a.uci, a.outcome, a.rated, a.time_limit, a.time_used, a.timed_out,
+                  a.clock_mode, a.created_at, a.user_mu_before, u.public_id, u.id AS user_id
+           FROM attempts a JOIN users u ON u.id = a.user_id
+           WHERE a.position_id = ? ORDER BY a.id DESC LIMIT 25""", (position_id,)).fetchall()
+    sans = {m["uci"]: m["san"] for m in moves}
+    names = _names(conn, [a["user_id"] for a in recent])
+    for a in recent:
+        a.update(player=a["public_id"] or profiles.ensure_public_id(conn, a["user_id"]),
+                 name=names[a["user_id"]],
+                 played=sans.get(a["uci"]), user_elo=_elo(a["user_mu_before"]) if a["user_mu_before"] else None,
+                 created_at=str(a["created_at"])[:16])
+        for k in ("public_id", "user_id", "user_mu_before"):
+            del a[k]
+    out = {k: pos[k] for k in ("id", "fen", "blunder_uci", "blunder_san", "blunder_loss", "best_win",
+                               "n_legal", "n_ok", "source", "game_url", "ply", "white", "black",
+                               "mover_elo", "time_control", "clock_seconds", "occurrences",
+                               "engine_depth", "attempts", "passes", "disabled")}
+    out.update(
+        created_at=str(pos["created_at"])[:16], elo=_elo(pos["mu"]), sd=_sd(pos["sigma"]),
+        timeouts=_one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE position_id = ? AND uci = ''",
+                      (position_id,)),
+        storm_seen=_one(conn, "SELECT COUNT(*) AS n FROM storm_moves WHERE position_id = ?", (position_id,)),
+        imported_by=_one(conn, "SELECT COUNT(*) AS n FROM user_positions WHERE position_id = ?", (position_id,)),
+        moves=moves, history=history, recent=recent,
+        log=_log_for(conn, f"puzzle:{position_id}"),
+    )
+    return out
+
+
+def set_puzzle_disabled(conn: Connection, admin: dict, position_id: int, disabled: bool,
+                        reason: str = "") -> None:
+    if conn.execute("SELECT 1 FROM positions WHERE id = ?", (position_id,)).fetchone() is None:
+        raise AdminError("no such puzzle")
+    conn.execute("UPDATE positions SET disabled = ? WHERE id = ?", (int(disabled), position_id))
+    _log(conn, admin, "disable_puzzle" if disabled else "enable_puzzle", f"puzzle:{position_id}",
+         reason.strip() or None)
+    conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Players
+
+def _user_by_public(conn: Connection, public_id: str) -> dict:
+    user = conn.execute("SELECT * FROM users WHERE public_id = ?", (public_id,)).fetchone()
+    if user is None:
+        raise AdminError("no such player")
+    return user
+
+
+def users(conn: Connection, q: str = "", status: str = "", sort: str = "newest",
+          offset: int = 0, limit: int = PAGE) -> dict:
+    where, params = ["1 = 1"], []
+    q = (q or "").strip().lower()
+    if q:
+        where.append("""(LOWER(COALESCE(u.display_name, '')) LIKE ? OR u.public_id = ? OR u.id IN (
+                         SELECT user_id FROM identities WHERE LOWER(COALESCE(username, '')) LIKE ?))""")
+        params += [f"%{q}%", q, f"%{q}%"]
+    if status == "blocked":
+        where.append("u.blocked_at IS NOT NULL")
+    elif status == "signed_in":
+        where.append("u.id IN (SELECT user_id FROM identities)")
+    elif status == "guests":
+        where.append("u.id NOT IN (SELECT user_id FROM identities)")
+    w = " AND ".join(where)
+    total = _one(conn, f"SELECT COUNT(*) AS n FROM users u WHERE {w}", params)
+    rows = conn.execute(
+        f"""SELECT u.* FROM users u WHERE {w} ORDER BY {USER_SORTS.get(sort, USER_SORTS['newest'])}
+            LIMIT ? OFFSET ?""", params + [min(limit, 200), max(offset, 0)]).fetchall()
+    ids = profiles._identities(conn, [r["id"] for r in rows])
+    out = []
+    for r in rows:
+        nums = profiles.rating_numbers(r["mu"], r["sigma"])
+        out.append({
+            "player": r["public_id"] or profiles.ensure_public_id(conn, r["id"]),
+            "name": profiles.public_name(r, ids[r["id"]]) if ids[r["id"]] else "Guest",
+            "accounts": [{"provider": i["provider"], "username": i["username"]} for i in ids[r["id"]]],
+            **nums, "attempts": r["attempts"], "passes": r["passes"],
+            "blocked": r["blocked_at"] is not None, "created_at": str(r["created_at"])[:16],
+        })
+    return {"total": total, "offset": offset, "rows": out}
+
+
+def user(conn: Connection, public_id: str) -> dict:
+    u = _user_by_public(conn, public_id)
+    out = profiles.profile(conn, u, private=True)
+    passes = [r["time_used"] for r in conn.execute(
+        "SELECT time_used FROM attempts WHERE user_id = ? AND rated = 1 AND outcome = 'pass'",
+        (u["id"],)) if r["time_used"] is not None]
+    rated = _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE user_id = ? AND rated = 1", (u["id"],))
+    out.update(
+        player=public_id, blocked=u["blocked_at"] is not None, blocked_at=u["blocked_at"],
+        blocked_reason=u["blocked_reason"], is_admin=is_admin(conn, u),
+        leaderboard=bool(u["leaderboard"]),
+        # Signals worth a look when someone is reported for cheating.
+        signals={
+            "rated": rated,
+            "pass_rate": round(len(passes) / rated, 3) if rated else None,
+            "median_pass_time": round(statistics.median(passes), 1) if passes else None,
+            "fast_passes": sum(1 for t in passes if t < 3.0),
+            "storm_best": out["storm"]["all_time"],
+            "imports": _one(conn, "SELECT COUNT(*) AS n FROM imports WHERE user_id = ?", (u["id"],)),
+        },
+        log=_log_for(conn, f"player:{public_id}"),
+    )
+    return out
+
+
+def block(conn: Connection, admin: dict, public_id: str, reason: str) -> None:
+    u = _user_by_public(conn, public_id)
+    if not (reason or "").strip():
+        raise AdminError("Say why (it's kept in the admin log).")
+    if is_admin(conn, u):
+        raise AdminError("Admins can't be blocked here: remove them from ADMINS first.")
+    conn.execute("UPDATE users SET blocked_at = ?, blocked_reason = ? WHERE id = ?",
+                 (time.time(), reason.strip(), u["id"]))
+    # Sessions stay: signed out, they'd just carry on as a new guest, while signed
+    # in they see that the account is blocked (see app.current_user).
+    _log(conn, admin, "block", f"player:{public_id}", reason.strip())
+    conn.commit()
+
+
+def unblock(conn: Connection, admin: dict, public_id: str, reason: str = "") -> None:
+    u = _user_by_public(conn, public_id)
+    conn.execute("UPDATE users SET blocked_at = NULL, blocked_reason = NULL WHERE id = ?", (u["id"],))
+    _log(conn, admin, "unblock", f"player:{public_id}", reason.strip() or None)
+    conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Imports and mining
+
+def import_counts(conn: Connection) -> dict:
+    counts = {r["status"]: r["n"] for r in conn.execute(
+        "SELECT status, COUNT(*) AS n FROM imports GROUP BY status")}
+    oldest = conn.execute("SELECT MIN(requested_at) AS t FROM imports WHERE status = 'queued'").fetchone()["t"]
+    done = [r["finished_at"] - r["started_at"] for r in conn.execute(
+        """SELECT started_at, finished_at FROM imports WHERE status = 'done'
+           AND started_at IS NOT NULL AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 50""")]
+    return {
+        **{s: counts.get(s, 0) for s in ("queued", "running", "done", "failed")},
+        "games_queued": _one(conn, "SELECT SUM(max_games) AS n FROM imports WHERE status IN ('queued', 'running')"),
+        "oldest_wait": round(time.time() - oldest) if oldest else None,
+        "typical_seconds": round(statistics.median(done)) if done else None,
+        "worker_on_demand": imports.dispatch_configured(),
+    }
+
+
+def imports_view(conn: Connection, status: str = "", offset: int = 0, limit: int = PAGE) -> dict:
+    where = "WHERE i.status = ?" if status else ""
+    params = [status] if status else []
+    rows = conn.execute(
+        f"""SELECT i.*, u.public_id, u.id AS uid FROM imports i JOIN users u ON u.id = i.user_id {where}
+            ORDER BY CASE i.status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END, i.id DESC
+            LIMIT ? OFFSET ?""", params + [min(limit, 200), max(offset, 0)]).fetchall()
+    names = _names(conn, [r["uid"] for r in rows])
+    for r in rows:
+        r["player"] = r["public_id"] or profiles.ensure_public_id(conn, r["uid"])
+        r["name"] = names[r["uid"]]
+        for k in ("public_id", "uid", "user_id"):
+            del r[k]
+    mining = conn.execute(
+        """SELECT source_file, games_seen, puzzles_added, finished, updated_at FROM ingest_runs
+           WHERE source_file NOT LIKE ? ORDER BY updated_at DESC LIMIT 24""",
+        ("import:%",)).fetchall()  # a literal % would clash with psycopg's placeholders
+    for m in mining:
+        m["updated_at"] = str(m["updated_at"])[:16]
+        m["finished"] = bool(m["finished"])
+    return {"counts": import_counts(conn), "rows": rows, "mining": mining}
+
+
+def retry_import(conn: Connection, admin: dict, import_id: int) -> None:
+    row = conn.execute(
+        """UPDATE imports SET status = 'queued', error = NULL, started_at = NULL, finished_at = NULL
+           WHERE id = ? AND status = 'failed' RETURNING id""", (import_id,)).fetchone()
+    if row is None:
+        raise AdminError("Only failed imports can be retried.")
+    _log(conn, admin, "retry_import", f"import:{import_id}")
+    conn.commit()
+
+
+def cancel_import(conn: Connection, admin: dict, import_id: int) -> None:
+    row = conn.execute(
+        """UPDATE imports SET status = 'failed', error = 'Cancelled by an admin.', finished_at = ?
+           WHERE id = ? AND status = 'queued' RETURNING id""", (time.time(), import_id)).fetchone()
+    if row is None:
+        raise AdminError("Only queued imports can be cancelled.")
+    _log(conn, admin, "cancel_import", f"import:{import_id}")
+    conn.commit()
+
+
+def start_worker(conn: Connection, admin: dict) -> bool:
+    started = imports.dispatch_worker()
+    _log(conn, admin, "start_worker", "imports", "started" if started else "not configured or failed")
+    conn.commit()
+    return started
+
+
+# ---------------------------------------------------------------------------
+# Suggestions
+
+def feedback(conn: Connection, status: str = "new", offset: int = 0, limit: int = PAGE) -> dict:
+    where = "WHERE f.status = ?" if status in ("new", "done") else ""
+    params = [status] if where else []
+    rows = conn.execute(
+        f"""SELECT f.*, u.public_id FROM feedback f LEFT JOIN users u ON u.id = f.user_id {where}
+            ORDER BY f.id DESC LIMIT ? OFFSET ?""", params + [min(limit, 200), max(offset, 0)]).fetchall()
+    names = _names(conn, [r["user_id"] for r in rows if r["user_id"]])
+    for r in rows:
+        if r["user_id"]:
+            r["player"] = r["public_id"] or profiles.ensure_public_id(conn, r["user_id"])
+            r["name"] = names[r["user_id"]]
+        del r["user_id"], r["public_id"]
+    counts = {r["status"]: r["n"] for r in conn.execute(
+        "SELECT status, COUNT(*) AS n FROM feedback GROUP BY status")}
+    return {"rows": rows, "new": counts.get("new", 0), "done": counts.get("done", 0)}
+
+
+def set_feedback_status(conn: Connection, admin: dict, feedback_id: int, status: str) -> None:
+    if status not in ("new", "done"):
+        raise AdminError("status must be new or done")
+    if conn.execute("UPDATE feedback SET status = ? WHERE id = ? RETURNING id",
+                    (status, feedback_id)).fetchone() is None:
+        raise AdminError("no such suggestion")
+    _log(conn, admin, "feedback_" + status, f"feedback:{feedback_id}")
+    conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Audit log
+
+def _log_rows(conn: Connection, sql: str, params) -> list[dict]:
+    rows = conn.execute(sql, params).fetchall()
+    names: dict[str, str] = {}
+    for r in rows:
+        if r["admin_id"] not in names:
+            u = conn.execute("SELECT * FROM users WHERE id = ?", (r["admin_id"],)).fetchone()
+            ids = profiles._identities(conn, [r["admin_id"]])[r["admin_id"]] if u else []
+            names[r["admin_id"]] = profiles.public_name(u, ids) if u else "(deleted)"
+        r["admin"] = names[r["admin_id"]]
+        del r["admin_id"]
+    return rows
+
+
+def _log_for(conn: Connection, target: str) -> list[dict]:
+    return _log_rows(conn, "SELECT * FROM admin_log WHERE target = ? ORDER BY id DESC LIMIT 20", (target,))
+
+
+def log(conn: Connection, offset: int = 0, limit: int = PAGE) -> list[dict]:
+    return _log_rows(conn, "SELECT * FROM admin_log ORDER BY id DESC LIMIT ? OFFSET ?",
+                     (min(limit, 200), max(offset, 0)))

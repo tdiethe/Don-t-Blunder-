@@ -1,6 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 let puzzle = null;
 let clock = null; // { start, limit, timer }
 
@@ -110,7 +111,7 @@ async function loadNext() {
       puzzle = await api(`/api/puzzle/next?clock=${clockMode}`);
     }
   } catch (err) {
-    $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${err.message}</p>`;
+    $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${esc(err.message)}</p>`;
     return;
   }
   board.set(puzzle.fen, puzzle.legal);
@@ -172,7 +173,7 @@ async function submit(uci) {
   } catch (err) {
     $("result").hidden = false;
     $("result").className = "result fail";
-    $("result").innerHTML = `<p>Error: ${err.message}</p>`;
+    $("result").innerHTML = `<p>Error: ${esc(err.message)}</p>`;
     $("next").hidden = false;
     return;
   }
@@ -187,7 +188,7 @@ async function submit(uci) {
     : r.outcome === "pass" && r.classification === "best"
       ? ["Best move!", "That's the engine's top choice."] : HEADLINE[r.outcome];
   const who = g.your_blunder ? "you" : g.mover_elo ? `a ${g.mover_elo}-rated player` : "the player";
-  const link = g.url ? ` (<a href="${g.url}" target="_blank" rel="noopener">game</a>)` : "";
+  const link = g.url ? ` (<a href="${esc(g.url)}" target="_blank" rel="noopener">game</a>)` : "";
   const seen = g.occurrences > 1 ? ` This exact blunder appears in ${g.occurrences} games.` : "";
   Sounds.play(r.time.timed_out ? "fail" : r.outcome);
   $("result").className = `result ${r.outcome}`;

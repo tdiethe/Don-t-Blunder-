@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Suggestions · Don't Blunder??</title>
+  <meta name="description" content="Tell us what to improve.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="page">
+    <h1>Suggestions</h1>
+    <p class="lede">Don't Blunder?? is brand new, and your ideas shape what comes next. Found a bad
+      puzzle, a bug, or something confusing? Want a feature? Tell us.</p>
+    <form id="feedback-form" class="panel section feedback-form">
+      <label class="field" for="message">Your suggestion</label>
+      <textarea id="message" required minlength="3" maxlength="2000" rows="7"
+        placeholder="e.g. Puzzle 1234 has a better move the engine missed… / I'd love a dark board theme…"></textarea>
+      <label class="field" for="contact">Contact, if you'd like a reply <span class="small">(optional)</span></label>
+      <input id="contact" maxlength="200" autocomplete="email" placeholder="Email or Lichess username">
+      <p class="small">We keep suggestions to improve the site; see the <a href="/privacy">privacy policy</a>.
+        Please don't include anything sensitive.</p>
+      <p id="feedback-error" class="notice" hidden></p>
+      <div><button type="submit" id="send">Send</button></div>
+    </form>
+    <div id="thanks" class="panel section" hidden>
+      <h2>Thank you!</h2>
+      <p>Got it. Every suggestion gets read.</p>
+      <p><a id="back" href="/play">Back to the puzzles →</a></p>
+    </div>
+  </main>
+
+  <footer>
+    <p class="site-links"><a href="/feedback">Suggestions</a><a href="/donate" data-donate hidden>Donate</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
+  </footer>
+
+  <script src="/static/account.js"></script>
+  <script src="/static/feedback.js"></script>
+  <script src="/static/site.js"></script>
+</body>
+</html>

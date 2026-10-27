@@ -50,7 +50,7 @@ def pick_puzzle(
     # Unseen: neither attempted nor shown in a storm run (where the answer flashed by).
     rows = conn.execute(
         f"""SELECT * FROM positions p
-            WHERE id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?)
+            WHERE disabled = 0 AND id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?)
               AND id NOT IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
             ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
         (user["id"], user["id"], *extra, target.mu, CANDIDATE_POOL),
@@ -60,11 +60,13 @@ def pick_puzzle(
         # only seen in a storm.
         return conn.execute(
             f"""SELECT p.* FROM positions p JOIN attempts a ON a.position_id = p.id
-                WHERE a.user_id = ? {only_mine} GROUP BY p.id ORDER BY MAX(a.id) LIMIT 1""",
+                WHERE a.user_id = ? AND p.disabled = 0 {only_mine}
+                GROUP BY p.id ORDER BY MAX(a.id) LIMIT 1""",
             (user["id"], *extra),
         ).fetchone() or conn.execute(
             f"""SELECT * FROM positions p
-                WHERE id IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
+                WHERE disabled = 0
+                  AND id IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
                 ORDER BY RANDOM() LIMIT 1""",
             (user["id"], *extra),
         ).fetchone()

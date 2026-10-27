@@ -388,3 +388,34 @@ button:disabled { opacity: .55; cursor: default; }
 @media (max-width: 560px) {
   .board-table td.range-cell { display: none; }  /* the "rating − 3×σ" line under each name stays */
 }
+
+/* --- Admin --- */
+.admin.page { max-width: 1080px; }
+.admin .tabs a { padding: 7px 14px; border: 1px solid var(--border); border-radius: 999px; text-decoration: none; }
+.admin .tabs a[aria-current="page"], .admin .tabs a.on { background: var(--button-bg); color: var(--button-fg); border-color: var(--button-bg); }
+.admin h2 { font: 700 1.25rem/1.2 var(--font-display); }
+.admin-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.admin-head h2 { margin: 0 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin #flash { cursor: pointer; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.filters input, .filters select { font: inherit; color: var(--fg); background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 9px 10px; }
+.filters input { flex: 1 1 240px; }
+.admin-puzzle { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 20px; margin-bottom: 16px; }
+@media (max-width: 760px) { .admin-puzzle { grid-template-columns: minmax(0, 1fr); } }
+.admin-puzzle .fen { overflow-wrap: anywhere; }
+.facts td:first-child { color: var(--muted); white-space: nowrap; width: 7em; vertical-align: top; }
+td.share { width: 25%; }
+td.share .bar { display: block; height: 8px; border-radius: 4px; background: var(--accent); opacity: .6; }
+.muted-row td { opacity: .55; }
+.pager { display: flex; gap: 16px; }
+.admin table td { vertical-align: top; }
+.admin .two-col { margin-bottom: 16px; }
+
+/* Footer links on every page, and the Suggestions page. */
+.site-links a + a::before { content: "·"; display: inline-block; margin: 0 8px; color: var(--muted); }
+.feedback-form { display: grid; gap: 8px; max-width: 640px; }
+.feedback-form textarea, .feedback-form input { font: 400 1rem var(--font-body); color: var(--fg); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; width: 100%; }
+.feedback-form textarea { resize: vertical; min-height: 140px; }
+.feedback-item .feedback-text { white-space: pre-wrap; margin: 6px 0 0; overflow-wrap: anywhere; }
