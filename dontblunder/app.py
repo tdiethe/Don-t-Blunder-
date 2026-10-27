@@ -16,7 +16,8 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import accounts, admin, auth, db, imports, profiles, service, storm, timemodel, trueskill
+from . import (accounts, admin, auth, db, feedback, imports, profiles, security, service,
+               storm, timemodel, trueskill)
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
 from .trueskill import Rating
@@ -33,6 +34,8 @@ SESSION_COOKIE = "dbs"  # random session token (see accounts.sessions)
 LEGACY_COOKIE = "dbuid"  # older versions stored the user id directly
 OAUTH_COOKIE = "dboauth"  # provider|state|PKCE verifier|next, during sign-in
 YEAR = 365 * 86400
+NEW_GUESTS_PER_HOUR = 60  # per network: plenty for a chess club, not for a script
+FEEDBACK_PER_HOUR = 5
 BLOCKED = "This account has been blocked. If you think that's a mistake, contact us (see the privacy page)."
 
 
@@ -50,6 +53,16 @@ class ImportIn(BaseModel):
     username: str
     max_games: int = 100
     agree: bool = False  # puzzles from these games join the shared pool
+
+
+class FeedbackIn(BaseModel):
+    message: str
+    contact: str = ""
+    page: str = ""
+
+
+class FeedbackAdminIn(BaseModel):
+    status: str
 
 
 class BlockIn(BaseModel):
@@ -99,6 +112,7 @@ def create_app(target: str | os.PathLike | None = None,
     # than crash at startup (an opaque error page), serve the page and explain.
     config_error = NO_DATABASE if os.environ.get("VERCEL") and not db.is_postgres(target) else None
     app = FastAPI(title="Don't Blunder??")
+    app.add_middleware(security.SecurityMiddleware)
 
     # The database is first touched on the first request, not at import, so
     # serverless builds can import the app without database access.
@@ -153,9 +167,15 @@ def create_app(target: str | os.PathLike | None = None,
             return user
         legacy = request.cookies.get(LEGACY_COOKIE)
         user = accounts.get_user(conn, legacy) if legacy else None
+        if user is not None and accounts.identities(conn, user["id"]):
+            user = None  # the old id-only cookie never signs in to a signed-in account
         if user is None:
             if not create:
                 return None
+            if not security.allow(conn, f"guest:{security.client_key(request)}",
+                                  NEW_GUESTS_PER_HOUR, 3600):
+                raise HTTPException(429, "Too many new players from your network just now. "
+                                         "Please try again in a while, or sign in.")
             user = accounts.new_user(conn)
         set_session_cookie(response, request, accounts.start_session(conn, user["id"]))
         if legacy:
@@ -347,6 +367,38 @@ def create_app(target: str | os.PathLike | None = None,
             raise HTTPException(400, str(e))
         return {"import": imports.import_json(row), "started": imports.dispatch_worker()}
 
+    # --- Site-wide: suggestions and donations ---------------------------------
+
+    def donate_url() -> str | None:
+        url = security.safe_url(os.environ.get("DONATE_URL", ""))
+        return url if url and url.startswith("https://") else None
+
+    @app.get("/api/site")
+    def site():
+        return {"donate": donate_url() is not None}
+
+    @app.get("/donate")
+    def donate():
+        url = donate_url()
+        if not url:
+            raise HTTPException(404, "Donations aren't set up yet.")
+        return RedirectResponse(url, 302)
+
+    @app.post("/api/feedback")
+    def send_feedback(body: FeedbackIn, request: Request, user=Depends(optional_user),
+                      conn=Depends(get_conn)):
+        if not security.allow(conn, f"feedback:{security.client_key(request)}", FEEDBACK_PER_HOUR, 3600):
+            raise HTTPException(429, "Thanks! That's a lot of suggestions at once: please try again later.")
+        try:
+            return feedback.submit(conn, user["id"] if user else None, body.message, body.contact,
+                                   body.page)
+        except feedback.FeedbackError as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/feedback")
+    def feedback_page():
+        return FileResponse(STATIC / "feedback.html")
+
     # --- Admin (see admin.py). Every route 404s for non-admins. ---------------
 
     def admin_call(fn, *args):
@@ -414,6 +466,17 @@ def create_app(target: str | os.PathLike | None = None,
     @app.post("/api/admin/imports/start-worker")
     def admin_start_worker(me=Depends(admin_user), conn=Depends(get_conn)):
         return {"started": admin.start_worker(conn, me), **admin.imports_view(conn)}
+
+    @app.get("/api/admin/feedback")
+    def admin_feedback(status: str = "new", offset: int = 0, me=Depends(admin_user),
+                       conn=Depends(get_conn)):
+        return admin.feedback(conn, status, offset)
+
+    @app.post("/api/admin/feedback/{feedback_id}")
+    def admin_feedback_update(feedback_id: int, body: FeedbackAdminIn, me=Depends(admin_user),
+                              conn=Depends(get_conn)):
+        admin_call(admin.set_feedback_status, conn, me, feedback_id, body.status)
+        return {"ok": True}
 
     @app.get("/api/admin/log")
     def admin_log(offset: int = 0, me=Depends(admin_user), conn=Depends(get_conn)):
@@ -554,7 +617,7 @@ def create_app(target: str | os.PathLike | None = None,
             "game": {
                 "blunder_uci": pos["blunder_uci"], "blunder_san": pos["blunder_san"],
                 "blunder_loss": pos["blunder_loss"], "mover_elo": pos["mover_elo"],
-                "url": pos["game_url"], "white": pos["white"], "black": pos["black"],
+                "url": security.safe_url(pos["game_url"]), "white": pos["white"], "black": pos["black"],
                 "time_control": pos["time_control"], "source": pos["source"],
                 "occurrences": pos["occurrences"],
                 **_yours(conn, user["id"], position_id),

@@ -128,6 +128,7 @@ def overview(conn: Connection) -> dict:
                                (now - 7 * 86400,)),
         },
         "imports": import_counts(conn),
+        "feedback_new": _one(conn, "SELECT COUNT(*) AS n FROM feedback WHERE status = 'new'"),
     }
 
 
@@ -388,6 +389,36 @@ def start_worker(conn: Connection, admin: dict) -> bool:
     _log(conn, admin, "start_worker", "imports", "started" if started else "not configured or failed")
     conn.commit()
     return started
+
+
+# ---------------------------------------------------------------------------
+# Suggestions
+
+def feedback(conn: Connection, status: str = "new", offset: int = 0, limit: int = PAGE) -> dict:
+    where = "WHERE f.status = ?" if status in ("new", "done") else ""
+    params = [status] if where else []
+    rows = conn.execute(
+        f"""SELECT f.*, u.public_id FROM feedback f LEFT JOIN users u ON u.id = f.user_id {where}
+            ORDER BY f.id DESC LIMIT ? OFFSET ?""", params + [min(limit, 200), max(offset, 0)]).fetchall()
+    names = _names(conn, [r["user_id"] for r in rows if r["user_id"]])
+    for r in rows:
+        if r["user_id"]:
+            r["player"] = r["public_id"] or profiles.ensure_public_id(conn, r["user_id"])
+            r["name"] = names[r["user_id"]]
+        del r["user_id"], r["public_id"]
+    counts = {r["status"]: r["n"] for r in conn.execute(
+        "SELECT status, COUNT(*) AS n FROM feedback GROUP BY status")}
+    return {"rows": rows, "new": counts.get("new", 0), "done": counts.get("done", 0)}
+
+
+def set_feedback_status(conn: Connection, admin: dict, feedback_id: int, status: str) -> None:
+    if status not in ("new", "done"):
+        raise AdminError("status must be new or done")
+    if conn.execute("UPDATE feedback SET status = ? WHERE id = ? RETURNING id",
+                    (status, feedback_id)).fetchone() is None:
+        raise AdminError("no such suggestion")
+    _log(conn, admin, "feedback_" + status, f"feedback:{feedback_id}")
+    conn.commit()
 
 
 # ---------------------------------------------------------------------------

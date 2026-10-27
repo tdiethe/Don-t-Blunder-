@@ -242,10 +242,12 @@ def find_candidates(
 
 
 def game_url(headers: chess.pgn.Headers) -> str | None:
+    from .security import safe_url  # PGN headers are untrusted text
+
     for key in ("Site", "Link"):
-        value = headers.get(key, "")
-        if value.startswith("http"):
-            return value
+        url = safe_url(headers.get(key, ""))
+        if url:
+            return url
     return None
 
 

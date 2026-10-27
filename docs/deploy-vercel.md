@@ -48,7 +48,11 @@ machine or a VM, writing into the same Postgres database.
    [import-games.md](import-games.md).
 6. **Admins.** Add `ADMINS` with the Lichess or Chess.com accounts that may use
    `/admin`, comma-separated, e.g. `lichess:tdiethe` (see [admin.md](admin.md)).
-7. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
+7. **Donations (optional).** Add `DONATE_URL`, an `https://` link to your
+   Ko-fi, Buy Me a Coffee, GitHub Sponsors or Stripe Payment Link page. The
+   footer's **Donate** link (and a line on the home page) appear only once it's
+   set; `/donate` redirects there.
+8. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
 **Checking a deployment:** open `/api/health`, e.g.

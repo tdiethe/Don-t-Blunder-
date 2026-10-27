@@ -220,6 +220,25 @@ CREATE TABLE IF NOT EXISTS storm_moves (
 );
 CREATE INDEX IF NOT EXISTS storm_moves_user ON storm_moves(user_id, position_id);
 
+-- Suggestions sent from the site's "Suggestions" link.
+CREATE TABLE IF NOT EXISTS feedback (
+    id         {{pk}},
+    user_id    TEXT,                        -- NULL if sent without a player (deleted with them)
+    message    TEXT NOT NULL,
+    contact    TEXT,                        -- optional, if they'd like a reply
+    page       TEXT,                        -- the page they came from
+    status     TEXT NOT NULL DEFAULT 'new', -- new / done
+    created_at DOUBLE PRECISION NOT NULL    -- unix seconds
+);
+CREATE INDEX IF NOT EXISTS feedback_status ON feedback(status, id);
+
+-- Fixed-window rate limits, keyed by bucket and a hash of the client (never the raw IP).
+CREATE TABLE IF NOT EXISTS rate_limits (
+    key          TEXT PRIMARY KEY,
+    window_start DOUBLE PRECISION NOT NULL,
+    count        INTEGER NOT NULL
+);
+
 -- What admins did (blocking players, taking puzzles out of play, ...).
 CREATE TABLE IF NOT EXISTS admin_log (
     id       {{pk}},
@@ -241,7 +260,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 """
 
 TABLES = ["positions", "position_moves", "users", "attempts", "issues", "model_params",
-          "ingest_runs", "identities", "sessions", "imports", "user_positions", "storm_runs", "storm_moves", "admin_log"]
+          "ingest_runs", "identities", "sessions", "imports", "user_positions", "storm_runs", "storm_moves", "admin_log", "feedback", "rate_limits"]
 
 # Postgres advisory-lock key for one-off setup (schema, demo seeding), so app
 # instances cold-starting together don't run DDL concurrently and deadlock.

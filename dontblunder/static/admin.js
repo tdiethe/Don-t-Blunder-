@@ -71,6 +71,8 @@ async function overview() {
           ${stat(n(a.attempts_total), "all time")}${stat(n(a.storm_day), "Storms today")}${stat(n(a.storm_week), "this week")}</div>
       </section>
     </div>
+    <section class="panel section"><h2>Suggestions</h2>
+      <p>${o.feedback_new ? `<b>${n(o.feedback_new)}</b> new. <a href="#feedback">Read them →</a>` : "No new suggestions."}</p></section>
     <section class="panel section"><h2>Import backlog</h2>${importCounts(im)}
       <p><a href="#imports">Manage imports and mining →</a></p></section>`;
 }
@@ -307,17 +309,44 @@ function afterImports() {
   };
 }
 
+// --- Suggestions -----------------------------------------------------------
+
+async function feedbackView(params) {
+  const status = params.get("status") ?? "new";
+  const d = await api(`/api/admin/feedback?status=${encodeURIComponent(status)}`);
+  return `
+    <div class="tabs small-tabs">${[["new", `New (${d.new})`], ["done", `Done (${d.done})`], ["all", "All"]].map(([v, l]) =>
+      `<a href="#feedback?status=${v}" class="tab${v === status ? " on" : ""}">${l}</a>`).join("")}</div>
+    ${d.rows.map((f) => `<section class="panel section feedback-item">
+      <div class="admin-head"><span class="small">${ago(f.created_at)}${f.page ? ` · from <span class="mono">${esc(f.page)}</span>` : ""}
+        · ${f.player ? `<a href="#user/${encodeURIComponent(f.player)}">${esc(f.name)}</a>` : "no player"}
+        ${f.contact ? ` · reply to <b>${esc(f.contact)}</b>` : ""}</span>
+        <button class="btn secondary" data-feedback="${f.id}" data-status="${f.status === "new" ? "done" : "new"}">
+          ${f.status === "new" ? "Mark done" : "Mark new"}</button></div>
+      <p class="feedback-text">${esc(f.message)}</p></section>`).join("") || "<p>Nothing here.</p>"}`;
+}
+
+function afterFeedback() {
+  $("view").onclick = async (e) => {
+    const btn = e.target.closest("[data-feedback]");
+    if (!btn) return;
+    await api(`/api/admin/feedback/${btn.dataset.feedback}`, { status: btn.dataset.status });
+    show();
+  };
+}
+
 // --- Log -------------------------------------------------------------------
 
 const ACTIONS = { block: "blocked", unblock: "unblocked", disable_puzzle: "took out of play",
   enable_puzzle: "put back in play", retry_import: "retried", cancel_import: "cancelled",
-  start_worker: "started the import worker" };
+  start_worker: "started the import worker", feedback_done: "marked done", feedback_new: "marked new" };
 
 function target(t) {
   const [kind, id] = t.split(":");
   if (kind === "player") return `<a href="#user/${encodeURIComponent(id)}">player ${esc(id)}</a>`;
   if (kind === "puzzle") return `<a href="#puzzle/${encodeURIComponent(id)}">puzzle ${esc(id)}</a>`;
   if (kind === "import") return `import ${esc(id)}`;
+  if (kind === "feedback") return `<a href="#feedback?status=all">suggestion ${esc(id)}</a>`;
   return esc(t);
 }
 
@@ -349,6 +378,7 @@ async function show() {
   const views = {
     overview: () => overview(), puzzles: () => puzzles(params), puzzle: () => puzzle(arg),
     users: () => users(params), user: () => user(arg), imports: () => importsView(params), log: () => logView(),
+    feedback: () => feedbackView(params),
   };
   try {
     const out = await (views[name] || views.overview)();
@@ -356,6 +386,7 @@ async function show() {
     $("view").innerHTML = html;
     if (after) after();
     if (name === "imports") afterImports();
+    if (name === "feedback") afterFeedback();
     const filters = $("filters");
     if (filters) filters.onsubmit = (e) => {
       e.preventDefault();

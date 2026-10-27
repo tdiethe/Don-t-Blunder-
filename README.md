@@ -59,6 +59,10 @@ taking bad puzzles out of play, player search with fair-play signals and
 blocking, the import queue and mining progress, and an audit log. See
 [docs/admin.md](docs/admin.md).
 
+Every page's footer has **Suggestions** (stored for admins to read) and, once
+`DONATE_URL` is set, **Donate**. For what protects the site, see
+[docs/security.md](docs/security.md).
+
 Players can play as
 guests or sign in with Lichess (always on), Google or Chess.com (on when
 configured): see [docs/sign-in.md](docs/sign-in.md). Signed-in players can import
@@ -193,7 +197,9 @@ dontblunder/
   imports.py     players' game imports: queue, background worker, "your games"
   storm.py       Puzzle Storm runs: ramping difficulty, server-side clock
   profiles.py    public names, leaderboards, profile pages, settings
-  admin.py       the admin area: puzzles, players, imports, audit log
+  admin.py       the admin area: puzzles, players, imports, suggestions, audit log
+  security.py    security headers + CSP, same-origin POST check, rate limits
+  feedback.py    suggestions from the footer link
   service.py     puzzle selection + attempt scoring
   db.py          SQLite schema
   app.py         FastAPI JSON API

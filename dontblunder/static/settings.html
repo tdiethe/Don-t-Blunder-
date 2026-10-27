@@ -73,19 +73,20 @@
       <h2>Your data</h2>
       <p>See the <a href="/privacy">privacy policy</a> for what we keep.</p>
       <form method="post" action="/account/delete"
-            onsubmit="return confirm('Delete your rating, attempts, imports, Storm runs and sign-in links for good?')">
+            data-confirm="Delete your rating, attempts, imports, Storm runs and sign-in links for good?">
         <button type="submit" class="danger">Delete my data</button>
       </form>
     </section>
   </main>
 
   <footer>
-    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+    <p class="site-links"><a href="/feedback">Suggestions</a><a href="/donate" data-donate hidden>Donate</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
   </footer>
 
   <script src="/static/pieces.js"></script>
   <script src="/static/sounds.js"></script>
   <script src="/static/account.js"></script>
   <script src="/static/settings.js"></script>
+  <script src="/static/site.js"></script>
 </body>
 </html>
