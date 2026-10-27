@@ -46,6 +46,13 @@ at `/storm`.
   safe moves are used. The server keeps the clock. Unrated, with personal bests;
   positions seen in a storm are kept out of rated play.
 
+Signed-in players appear on the leaderboards (`/leaderboard`: rating, and Storm
+all time / this week / today) and get a public profile (`/player/<id>`), unless
+they opt out in Settings. Guests never appear in public. Public names avoid
+real names: a chosen display name, else a Lichess/Chess.com username, else
+"First L." from Google. `/profile` is your own fuller view (rating chart, results
+by clock, recent puzzles) and `/settings` holds pieces, sound and account options.
+
 Players can play as
 guests or sign in with Lichess (always on), Google or Chess.com (on when
 configured): see [docs/sign-in.md](docs/sign-in.md). Signed-in players can import
@@ -179,6 +186,7 @@ dontblunder/
   fetch.py       lichess / chess.com public API downloads
   imports.py     players' game imports: queue, background worker, "your games"
   storm.py       Puzzle Storm runs: ramping difficulty, server-side clock
+  profiles.py    public names, leaderboards, profile pages, settings
   service.py     puzzle selection + attempt scoring
   db.py          SQLite schema
   app.py         FastAPI JSON API
@@ -191,7 +199,9 @@ API: `GET /api/puzzle/next[?pool=mine]` (gives `ticket` and `time_limit`),
 `GET /api/me`, `GET /api/stats`, `GET /api/model` (current γ),
 `GET|POST /api/imports`, `GET /api/storm`, `POST /api/storm/start`,
 `POST /api/storm/{run}/move {"position_id": …, "uci": …}`, `POST /api/storm/{run}/end`.
-`/api/puzzle/next` also takes `clock=varied|adaptive|10|15|30`. The legal-move list is sent with each puzzle,
+`/api/puzzle/next` also takes `clock=varied|adaptive|10|15|30`.
+`GET /api/leaderboard?board=rating|storm&period=all|week|day`, `GET /api/profile`,
+`GET /api/players/{public_id}`, `POST /api/settings {"leaderboard": …, "display_name": …}`. The legal-move list is sent with each puzzle,
 but the evaluations are only revealed after you've answered.
 
 ## Ideas / next steps

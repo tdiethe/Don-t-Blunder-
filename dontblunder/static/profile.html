@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Profile · Don't Blunder??</title>
+  <meta name="description" content="A Don't Blunder?? player profile.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="page profile">
+    <div id="error" class="notice" hidden></div>
+    <header class="profile-head" id="head" hidden>
+      <h1 id="name"></h1>
+      <p id="sub" class="small"></p>
+    </header>
+    <div id="guest-note" class="notice" hidden>You're playing as a guest. <a href="/#sign-in">Sign in</a>
+      to keep your rating across devices, import your games and appear on leaderboards.</div>
+    <div id="stats" class="stat-row"></div>
+
+    <section class="panel section" id="chart-section" hidden>
+      <h2>Rating</h2>
+      <div id="chart"></div>
+    </section>
+
+    <div class="two-col">
+      <section class="panel section" id="storm-section">
+        <h2>Puzzle Storm</h2>
+        <div id="storm"></div>
+      </section>
+      <section class="panel section" id="clocks-section" hidden>
+        <h2>By clock</h2>
+        <div class="table-scroll"><table id="clocks"></table></div>
+      </section>
+    </div>
+
+    <section class="panel section" id="recent-section" hidden>
+      <h2>Recent puzzles</h2>
+      <div class="table-scroll"><table id="recent"></table></div>
+    </section>
+
+    <section class="panel section" id="games-section" hidden>
+      <h2>Your games</h2>
+      <p id="games"></p>
+    </section>
+
+    <p id="own-links" class="cta" hidden></p>
+  </main>
+
+  <footer>
+    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+  </footer>
+
+  <script src="/static/account.js"></script>
+  <script src="/static/profile.js"></script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Settings · Don't Blunder??</title>
+  <meta name="description" content="Pieces, sound and account settings.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="page">
+    <h1>Settings</h1>
+
+    <section class="panel section">
+      <h2>Pieces</h2>
+      <div id="piece-choices" class="piece-choices" role="radiogroup" aria-label="Piece set"></div>
+    </section>
+
+    <section class="panel section">
+      <h2>Sound</h2>
+      <label class="check"><input type="checkbox" id="sound"> <span>Play sounds for moves and results</span></label>
+      <div class="samples" id="samples"></div>
+      <p class="small">On iPhone and iPad, the silent switch mutes these too. Pieces and sound are
+        saved on this device.</p>
+    </section>
+
+    <section class="panel section" id="account-section">
+      <h2>Account</h2>
+      <div id="signed-in" hidden>
+        <form id="name-form" class="field">
+          <label for="display-name">Name shown on leaderboards and your profile</label>
+          <div class="inline">
+            <input id="display-name" maxlength="24" autocomplete="nickname">
+            <button type="submit">Save</button>
+          </div>
+          <span class="small" id="name-hint"></span>
+        </form>
+        <label class="check"><input type="checkbox" id="leaderboard">
+          <span>Show me on leaderboards and give me a public profile page</span></label>
+        <p id="settings-msg" class="small" aria-live="polite"></p>
+        <h3>Linked accounts</h3>
+        <ul id="linked" class="plain"></ul>
+        <div id="link-more" class="cta"></div>
+        <form method="post" action="/auth/logout"><button class="btn secondary" type="submit">Sign out</button></form>
+      </div>
+      <div id="guest" hidden>
+        <p>You're playing as a guest, so your rating lives in this browser only. Sign in to keep it
+          across devices, import your games and appear on leaderboards.</p>
+        <div id="sign-in-buttons" class="cta"></div>
+      </div>
+    </section>
+
+    <section class="panel section">
+      <h2>Your data</h2>
+      <p>See the <a href="/privacy">privacy policy</a> for what we keep.</p>
+      <form method="post" action="/account/delete"
+            onsubmit="return confirm('Delete your rating, attempts, imports, Storm runs and sign-in links for good?')">
+        <button type="submit" class="danger">Delete my data</button>
+      </form>
+    </section>
+  </main>
+
+  <footer>
+    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+  </footer>
+
+  <script src="/static/pieces.js"></script>
+  <script src="/static/sounds.js"></script>
+  <script src="/static/account.js"></script>
+  <script src="/static/settings.js"></script>
+</body>
+</html>

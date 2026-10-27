@@ -20,19 +20,9 @@ const board = new Board($("board"), {
   }),
 });
 
-// Piece set choice is a per-device preference.
+// Pieces and sound are chosen on /settings.
 function setupPieceSets() {
-  const sel = $("piece-set");
-  let chosen = DEFAULT_PIECE_SET;
-  try { chosen = localStorage.getItem("dontblunder-pieces") || chosen; } catch (_) {}
-  if (!PIECE_SETS[chosen]) chosen = DEFAULT_PIECE_SET;
-  sel.innerHTML = Object.entries(PIECE_SETS)
-    .map(([k, v]) => `<option value="${k}"${k === chosen ? " selected" : ""}>${v.name}</option>`).join("");
-  board.setPieceImages(PIECE_SETS[chosen].images);
-  sel.onchange = () => {
-    board.setPieceImages(PIECE_SETS[sel.value].images);
-    try { localStorage.setItem("dontblunder-pieces", sel.value); } catch (_) {}
-  };
+  board.setPieceImages(PIECE_SETS[chosenPieceSet()].images);
 }
 
 // "Everyone's games" or "Your games": offered once the player has imported some.
@@ -59,14 +49,6 @@ function setupClock() {
     clockMode = $("clock-mode").value;
     try { localStorage.setItem("dontblunder-clock", clockMode); } catch (_) {}
     loadNext();
-  };
-}
-
-function setupSound() {
-  $("sound").checked = Sounds.enabled;
-  $("sound").onchange = () => {
-    Sounds.enabled = $("sound").checked;
-    setTimeout(() => Sounds.play("move"), 50);  // a sample, once audio has started
   };
 }
 
@@ -247,7 +229,6 @@ document.addEventListener("keydown", (e) => {
 
 setupPieceSets();
 setupPool();
-setupSound();
 setupClock();
 Promise.all([api("/api/stats"), api("/api/model")]).then(([s, m]) => {
   const g = m.gamma;

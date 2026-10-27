@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import accounts, auth, db, imports, service, storm, timemodel, trueskill
+from . import accounts, auth, db, imports, profiles, service, storm, timemodel, trueskill
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
 from .trueskill import Rating
@@ -49,6 +49,11 @@ class ImportIn(BaseModel):
     username: str
     max_games: int = 100
     agree: bool = False  # puzzles from these games join the shared pool
+
+
+class SettingsIn(BaseModel):
+    leaderboard: bool | None = None
+    display_name: str | None = None  # "" resets to the default name
 
 
 class StormMoveIn(BaseModel):
@@ -158,7 +163,7 @@ def create_app(target: str | os.PathLike | None = None,
                "attempts": user["attempts"], "passes": user["passes"]}
         if conn is not None:
             ids = accounts.identities(conn, user["id"])
-            out.update(name=user["name"], signed_in=bool(ids),
+            out.update(name=profiles.public_name(user, ids), signed_in=bool(ids),
                        accounts=[{"provider": i["provider"], "username": i["username"]}
                                  for i in ids],
                        your_puzzles=imports.pool_size(conn, user["id"]))
@@ -316,6 +321,36 @@ def create_app(target: str | os.PathLike | None = None,
             raise HTTPException(400, str(e))
         return {"import": imports.import_json(row), "started": imports.dispatch_worker()}
 
+    @app.get("/api/leaderboard")
+    def leaderboard(board: str = "rating", period: str = "all", user=Depends(optional_user),
+                    conn=Depends(get_conn)):
+        if board == "storm":
+            return profiles.storm_board(conn, period if period in profiles.PERIODS else "all", user)
+        return profiles.rating_board(conn, user)
+
+    @app.get("/api/profile")
+    def my_profile(user=Depends(current_user), conn=Depends(get_conn)):
+        return profiles.profile(conn, user, private=True)
+
+    @app.get("/api/players/{public_id}")
+    def player(public_id: str, conn=Depends(get_conn)):
+        out = profiles.public_profile(conn, public_id)
+        if out is None:
+            raise HTTPException(404, "No such player, or they've chosen not to appear in public.")
+        return out
+
+    @app.post("/api/settings")
+    def save_settings(body: SettingsIn, user=Depends(optional_user), conn=Depends(get_conn)):
+        if not user or not accounts.identities(conn, user["id"]):
+            raise HTTPException(403, "Sign in to change these settings.")
+        try:
+            profiles.update_settings(
+                conn, user, leaderboard=body.leaderboard,
+                display_name=body.display_name or None, clear_name=body.display_name == "")
+        except profiles.SettingsError as e:
+            raise HTTPException(400, str(e))
+        return profiles.profile(conn, accounts.get_user(conn, user["id"]), private=True)
+
     def storm_puzzle(conn, pos) -> dict | None:
         if pos is None:
             return None
@@ -430,6 +465,22 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/play")
     def play():
         return FileResponse(STATIC / "play.html")
+
+    @app.get("/leaderboard")
+    def leaderboard_page():
+        return FileResponse(STATIC / "leaderboard.html")
+
+    @app.get("/settings")
+    def settings_page():
+        return FileResponse(STATIC / "settings.html")
+
+    @app.get("/profile")
+    def profile_page():
+        return FileResponse(STATIC / "profile.html")
+
+    @app.get("/player/{public_id}")
+    def player_page(public_id: str):
+        return FileResponse(STATIC / "profile.html")  # the page reads the id from its URL
 
     @app.get("/storm")
     def storm_page():
