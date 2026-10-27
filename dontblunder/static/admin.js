@@ -331,6 +331,80 @@ function afterImports() {
   };
 }
 
+// --- Model: calibration ------------------------------------------------------
+
+// Reliability diagram: predicted pass chance (x) vs how often players actually
+// passed (y), one dot per bin, sized by attempts, with 95% intervals.
+function reliability(bins) {
+  const size = 300, m = 34, left = 52, w = size - m - left;  // room on the left for the axis title
+  const X = (v) => left + v * w, Y = (v) => size - m - v * w;
+  const most = Math.max(1, ...bins.map((b) => b.n));
+  let grid = "";
+  for (const v of [0, 0.2, 0.4, 0.6, 0.8, 1]) {
+    grid += `<line class="grid" x1="${X(0)}" x2="${X(1)}" y1="${Y(v)}" y2="${Y(v)}"/>` +
+      `<line class="grid" y1="${Y(0)}" y2="${Y(1)}" x1="${X(v)}" x2="${X(v)}"/>` +
+      `<text x="${left - 6}" y="${Y(v) + 4}" text-anchor="end">${v * 100}%</text>` +
+      `<text x="${X(v)}" y="${size - m + 16}" text-anchor="middle">${v * 100}%</text>`;
+  }
+  const dots = bins.filter((b) => b.n).map((b) =>
+    `<line class="err" x1="${X(b.predicted)}" x2="${X(b.predicted)}" y1="${Y(b.interval[0])}" y2="${Y(b.interval[1])}"/>` +
+    `<circle class="dot" cx="${X(b.predicted)}" cy="${Y(b.observed)}" r="${(3 + 7 * Math.sqrt(b.n / most)).toFixed(1)}">` +
+    `<title>${b.n} attempts predicted ${Math.round(100 * b.predicted)}%, passed ${Math.round(100 * b.observed)}%</title></circle>`).join("");
+  return `<svg class="chart reliability" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" role="img"
+      aria-label="Calibration: predicted versus observed pass rate">${grid}
+    <line class="diag" x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}"/>${dots}
+    <text x="${left + w / 2}" y="${size - 4}" text-anchor="middle">predicted pass chance</text>
+    <text x="12" y="${Y(0.5)}" text-anchor="middle" transform="rotate(-90 12 ${Y(0.5)})">observed</text></svg>`;
+}
+
+function groupTable(title, groups, labels = {}) {
+  const rows = Object.entries(groups);
+  if (!rows.length) return "";
+  return `<h3>${title}</h3><table><tr><td></td><td class="num">Attempts</td><td class="num">Predicted</td>
+    <td class="num">Observed</td><td class="num">95% interval</td></tr>
+    ${rows.map(([k, g]) => `<tr><td>${esc(labels[k] || k)}</td><td class="num">${n(g.n)}</td><td class="num">${pct(g.predicted)}</td>
+      <td class="num">${pct(g.observed)}</td><td class="num small">${pct(g.interval[0])}–${pct(g.interval[1])}</td></tr>`).join("")}</table>`;
+}
+
+async function modelView(params) {
+  const days = params.get("days") || "";
+  const d = await api(`/api/admin/calibration${days ? `?days=${encodeURIComponent(days)}` : ""}`);
+  const periods = [["", "All time"], ["30", "30 days"], ["7", "7 days"]].map(([v, l]) =>
+    `<a href="#model${v ? `?days=${v}` : ""}" class="tab${v === days ? " on" : ""}">${l}</a>`).join("");
+  if (!d.n) {
+    return `<div class="tabs small-tabs">${periods}</div><section class="panel section"><h2>Calibration</h2>
+      <p>No rated attempts with full model data yet. This fills in as people play.</p></section>`;
+  }
+  const o = d.overall, mt = d.metrics;
+  return `<div class="tabs small-tabs">${periods}</div>
+    <section class="panel section"><h2>Calibration: are predicted pass chances right?</h2>
+      <p class="small">Each rated attempt's prediction is recomputed from the ratings, γ and clock stored
+        <i>before</i> its outcome, so this is an honest out-of-sample check. Dots on the diagonal mean
+        "predicted 70%" really does pass 70% of the time; bars show 95% intervals, dot size the number of attempts.
+        Puzzles are picked to aim for a ${pct(d.target)} pass chance.</p>
+      <div class="calibration">
+        <div>${reliability(d.bins)}</div>
+        <div>
+          <div class="stat-row compact">${stat(n(d.n), "rated attempts")}${stat(pct(o.predicted), "predicted pass rate")}
+            ${stat(pct(o.observed), "observed")}${stat(mt.ece.toFixed(3), "calibration error (ECE)")}
+            ${stat(mt.brier.toFixed(3), "Brier score")}${stat(mt.brier_skill ?? "–", "Brier skill")}
+            ${stat(mt.log_loss.toFixed(3), "log loss")}</div>
+          <p class="small">ECE: the average gap between predicted and observed per bin (0 is perfect).
+            Brier skill: 1 is perfect, 0 is no better than always predicting the overall pass rate.</p>
+        </div>
+      </div>
+      ${groupTable("By how the puzzle was picked", d.by_selection,
+        { match: "Matched to you (aiming for " + pct(d.target) + ")", explore: "Explore (most informative)",
+          replay: "Replay", before: "Before this was recorded" })}
+      ${groupTable("By clock", d.by_clock, { varied: "Varied", adaptive: "Adaptive", 10: "10 s", 15: "15 s", 30: "30 s" })}
+      <h3>Bins</h3><div class="table-scroll"><table><tr><td>Predicted</td><td class="num">Attempts</td>
+        <td class="num">Avg. predicted</td><td class="num">Observed</td><td class="num">95% interval</td></tr>
+        ${d.bins.filter((b) => b.n).map((b) => `<tr><td>${Math.round(100 * b.from)}–${Math.round(100 * b.to)}%</td>
+          <td class="num">${n(b.n)}</td><td class="num">${pct(b.predicted)}</td><td class="num">${pct(b.observed)}</td>
+          <td class="num small">${pct(b.interval[0])}–${pct(b.interval[1])}</td></tr>`).join("")}</table></div>
+    </section>`;
+}
+
 // --- Suggestions -----------------------------------------------------------
 
 async function feedbackView(params) {
@@ -402,7 +476,7 @@ async function show() {
   const views = {
     overview: () => overview(), puzzles: () => puzzles(params), puzzle: () => puzzle(arg),
     users: () => users(params), user: () => user(arg), imports: () => importsView(params), log: () => logView(),
-    feedback: () => feedbackView(params),
+    feedback: () => feedbackView(params), model: () => modelView(params),
   };
   try {
     const out = await (views[name] || views.overview)();

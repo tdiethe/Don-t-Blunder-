@@ -491,6 +491,10 @@ def create_app(target: str | os.PathLike | None = None,
         admin_call(admin.set_feedback_status, conn, me, feedback_id, body.status)
         return {"ok": True}
 
+    @app.get("/api/admin/calibration")
+    def admin_calibration(days: float = 0, me=Depends(admin_user), conn=Depends(get_conn)):
+        return admin.calibration(conn, days or None)
+
     @app.get("/api/admin/log")
     def admin_log(offset: int = 0, me=Depends(admin_user), conn=Depends(get_conn)):
         return admin.log(conn, offset)

@@ -279,8 +279,9 @@ MIGRATIONS = {
         "gamma_mu_before DOUBLE PRECISION", "gamma_sigma_before DOUBLE PRECISION",
         "gamma_mu_after DOUBLE PRECISION", "gamma_sigma_after DOUBLE PRECISION",
         "clock_mode TEXT",  # varied / adaptive / fixed seconds (NULL: before modes)
+        "selection TEXT",  # how the puzzle was picked: match / explore / replay
     ],
-    "issues": ["clock_mode TEXT"],
+    "issues": ["clock_mode TEXT", "selection TEXT"],
     "users": [
         "public_id TEXT",  # random id for public pages (never the private users.id)
         "leaderboard INTEGER NOT NULL DEFAULT 1",  # signed-in players can opt out

@@ -141,9 +141,19 @@ published numbers, and is easy to port to mobile later.
   the player pool changes.
 * Ratings are shown on an Elo-like scale (`1500 + 48·(μ−25)`; one β ≈ 76%
   expected score ≈ 200 Elo). A `?` marks provisional ratings (σ > 4).
-* **Matchmaking** (`service.pick_puzzle`): among unseen positions closest to
-  the user's μ (minus a small offset, aiming for a ~60% pass rate),
-  sample one weighted by TrueSkill match quality.
+* **Matchmaking** (`service.pick_puzzle`): the clock is decided first, then each
+  candidate's predicted pass chance is computed *at that clock*, with the time
+  model included. 80% of picks favour a predicted pass chance of ~60%
+  (motivating, and still informative). 20% are made for information: weighted by
+  the expected shrinkage of the player's and the puzzle's σ²
+  (`timemodel.expected_information`), among fair matches (35–85%). How each
+  puzzle was picked is recorded. In simulation, plain matching already spends
+  over half of the attempts on fresh puzzles, so exploring changed little; the
+  admin Model page shows whether it pays off with real players.
+* **Calibration** (Admin → Model): every rated attempt's prediction is
+  recomputed from the ratings stored before its outcome, giving a reliability
+  diagram, calibration error (ECE), Brier score and log loss, by clock and by how
+  the puzzle was picked.
 * Only your first attempt at a position is rated.
 
 ### 4. Thinking time is part of the model

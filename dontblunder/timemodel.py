@@ -123,3 +123,25 @@ def pass_probability(user: Rating, puzzle: Rating, gamma: Rating, seconds: float
     c = math.sqrt(c2)
     eps = trueskill.draw_margin()
     return trueskill._cdf((user.mu + x * gamma.mu - puzzle.mu - eps) / c)
+
+
+def _match_terms(user: Rating, puzzle: Rating, gamma: Rating, seconds: float) -> tuple[float, float, float]:
+    """(c, t, eps): the user-vs-puzzle comparison at ``seconds``, scaled as in
+    trueskill.rate_two_teams (user team = user + x·gamma)."""
+    x = time_weight(seconds)
+    c = math.sqrt(2 * trueskill.BETA**2 + user.sigma**2 + puzzle.sigma**2 + x * x * gamma.sigma**2)
+    return c, (user.mu + x * gamma.mu - puzzle.mu) / c, trueskill.draw_margin() / c
+
+
+def expected_information(user: Rating, puzzle: Rating, gamma: Rating, seconds: float) -> float:
+    """Expected shrinkage of the user's and the puzzle's variance (σ², in μ units)
+    from one attempt with ``seconds`` on the clock: how much the attempt teaches
+    the rating system. Averages TrueSkill's variance update over the predicted
+    chances of a pass, a partial (draw) and a fail."""
+    c, t, eps = _match_terms(user, puzzle, gamma, seconds)
+    p_pass = trueskill._cdf(t - eps)
+    p_fail = trueskill._cdf(-t - eps)
+    p_draw = max(1.0 - p_pass - p_fail, 0.0)
+    w = (p_pass * trueskill._w_win(t, eps) + p_fail * trueskill._w_win(-t, eps)
+         + p_draw * trueskill._w_draw(t, eps))
+    return (user.sigma**4 + puzzle.sigma**4) / c**2 * w
