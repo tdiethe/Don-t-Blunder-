@@ -53,6 +53,12 @@ real names: a chosen display name, else a Lichess/Chess.com username, else
 "First L." from Google. `/profile` is your own fuller view (rating chart, results
 by clock, recent puzzles) and `/settings` holds pieces, sound and account options.
 
+Admins (listed in the `ADMINS` environment variable) get `/admin`: puzzle counts
+and a puzzle browser with each puzzle's rating chart and what players played,
+taking bad puzzles out of play, player search with fair-play signals and
+blocking, the import queue and mining progress, and an audit log. See
+[docs/admin.md](docs/admin.md).
+
 Players can play as
 guests or sign in with Lichess (always on), Google or Chess.com (on when
 configured): see [docs/sign-in.md](docs/sign-in.md). Signed-in players can import
@@ -187,6 +193,7 @@ dontblunder/
   imports.py     players' game imports: queue, background worker, "your games"
   storm.py       Puzzle Storm runs: ramping difficulty, server-side clock
   profiles.py    public names, leaderboards, profile pages, settings
+  admin.py       the admin area: puzzles, players, imports, audit log
   service.py     puzzle selection + attempt scoring
   db.py          SQLite schema
   app.py         FastAPI JSON API
