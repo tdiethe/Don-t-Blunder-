@@ -39,7 +39,13 @@
 
     <section class="panel section" id="chart-section" hidden>
       <h2>Rating</h2>
-      <div id="chart"></div>
+      <div id="chart-stats" class="stat-row compact"></div>
+      <div id="chart" class="chart-wrap"></div>
+      <p class="small chart-legend"><span class="key line-key"></span> rating
+        <span class="key band-key"></span> 95% range (± 2σ)
+        <span class="key score-key"></span> leaderboard score (rating − 3σ). TrueSkill tracks how
+        sure it is of your rating (σ) as well as the rating itself, so the band narrows as you play
+        and your leaderboard score catches up with your rating.</p>
     </section>
 
     <div class="two-col">
