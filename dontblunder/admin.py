@@ -166,7 +166,17 @@ def overview(conn: Connection) -> dict:
         },
         "imports": import_counts(conn),
         "feedback_new": _one(conn, "SELECT COUNT(*) AS n FROM feedback WHERE status = 'new'"),
+        "storage": storage(conn, p["total"] or 0),
     }
+
+
+def storage(conn: Connection, puzzles: int) -> dict:
+    """Database size, for watching hosting limits (Neon's free plan stores 0.5 GB)."""
+    if conn.dialect == "postgres":
+        size = _one(conn, "SELECT pg_database_size(current_database()) AS n")
+    else:
+        size = _one(conn, "SELECT page_count * page_size AS n FROM pragma_page_count(), pragma_page_size()")
+    return {"bytes": size, "per_puzzle": round(size / puzzles) if puzzles else None}
 
 
 # ---------------------------------------------------------------------------

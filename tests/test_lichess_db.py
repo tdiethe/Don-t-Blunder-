@@ -7,7 +7,7 @@ import pytest
 
 from dontblunder import db
 from dontblunder.ingest import IngestOptions
-from dontblunder.lichess_db import mine, recent_months
+from dontblunder.lichess_db import mine, month_url, recent_months
 
 from .conftest import needs_stockfish
 from .test_ingest import FOOLS_MATE, SCHOLARS
@@ -97,3 +97,66 @@ def test_skips_unpublished_months(lichess_db, db_target):
     assert "2026-09: not published yet" in logs
     assert blunders(conn) == ["https://lichess.org/foolse6"]
     assert stats.added == 1
+
+
+@pytest.fixture
+def flaky_lichess_db(tmp_path, monkeypatch):
+    """A fake database.lichess.org whose first two downloads are cut off part-way
+    (the server hangs up with bytes still owed), as long real downloads can be."""
+    filler = "".join(f'[Event "x{i}"]\n[Result "*"]\n\n1. e4 *\n\n' for i in range(3000))
+    pgn = FOOLS_MATE + "\n" + filler + SCHOLARS
+    (tmp_path / "lichess_db_standard_rated_2026-09.pgn.zst").write_bytes(
+        zstandard.ZstdCompressor().compress(pgn.encode()))
+    cuts = {"left": 2}
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=str(tmp_path), **k)
+
+        def log_message(self, *a):
+            pass
+
+        def copyfile(self, source, outputfile):
+            if cuts["left"] > 0:
+                cuts["left"] -= 1
+                data = source.read()
+                outputfile.write(data[: len(data) // 2])
+                outputfile.flush()
+                self.close_connection = True
+                return
+            super().copyfile(source, outputfile)
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("LICHESS_DB_BASE", f"http://127.0.0.1:{server.server_port}")
+    yield cuts
+    server.shutdown()
+
+
+@needs_stockfish
+def test_cut_off_downloads_resume_instead_of_finishing_the_month(flaky_lichess_db, db_target):
+    conn = db.connect(db_target)
+    logs = []
+    stats = mine(conn, IngestOptions(depth=8, require_evals=True), minutes=5, months=["2026-09"],
+                 log=logs.append, workers=1)
+    assert flaky_lichess_db["left"] == 0  # both cut-offs happened
+    assert sum("download cut off" in line for line in logs) == 2
+    assert blunders(conn) == ["https://lichess.org/abcdefgh", "https://lichess.org/scholars1"]
+    row = conn.execute("SELECT games_seen, finished FROM ingest_runs").fetchone()
+    assert row["finished"] and row["games_seen"] == 3003 and stats.finished  # FOOLS_MATE holds two games
+    conn.close()
+
+
+@needs_stockfish
+def test_a_month_finished_too_early_is_resumed(lichess_db, db_target):
+    conn = db.connect(db_target)
+    url = month_url("2026-09")
+    conn.execute("INSERT INTO ingest_runs (source_file, games_seen, puzzles_added, finished) VALUES (?, 1, 1, 1)",
+                 (url,))
+    conn.commit()
+    logs = []
+    mine(conn, IngestOptions(depth=8, require_evals=True), minutes=5, months=["2026-09"],
+         log=logs.append, workers=1)
+    assert any("marked finished after only 1 games: resuming" in line for line in logs)
+    assert blunders(conn) == ["https://lichess.org/scholars1"]  # game 0 was already done
+    conn.close()

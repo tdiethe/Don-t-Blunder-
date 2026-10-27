@@ -18,14 +18,20 @@ from the Actions tab. Each run continues where the previous one stopped:
   Depth 12 gives the same pass/partial/fail as depth 16 for 98.7% of moves in
   testing, with no pass↔fail flips, and is about 16× faster.
 - When a month is finished, it moves on to the previous one.
+- If lichess's server drops the download part-way (it happens on long
+  streams), it reconnects and carries on from the last checkpoint.
 
 The demo puzzles are removed automatically once there are 100+ real ones.
 
 **Cost:** the repo is private, so Actions minutes count against your allowance
-(2,000 min/month on GitHub's free plan). A daily ~30-minute run uses about
-900 min/month. To mine more, run it manually with a bigger time budget, mine
-from your own machine (below), or make the repo public: public repos get free
-Actions minutes.
+(2,000 min/month on GitHub's free plan). A daily ~27-minute run uses about
+800 min/month. To mine more, run it manually with a bigger time budget or in
+bulk mode (below), mine from your own machine, or make the repo public: public
+repos get free Actions minutes and faster runners.
+
+**Rate and storage:** about 60 puzzles a minute per job, and about 4 KB per
+puzzle in Postgres. Neon's free plan (0.5 GB) holds roughly 100,000 puzzles
+plus everything else. The admin overview shows the database size.
 
 ## One-time setup: give the workflow the database
 
@@ -55,7 +61,11 @@ GitHub → **Actions** → **Mine lichess puzzles** → **Run workflow**:
 | minutes | 25 | Time budget. Each run stops starting new games after this |
 | depth | 12 | Stockfish depth for every-move analysis |
 | months | (newest unfinished) | e.g. `2026-09 2026-08` to mine specific months |
+| parallel | 1 | Bulk mode: mine this many months at once (up to 4), one job each. Uses minutes × parallel Actions minutes |
 | remove_demo | ✓ | Delete the 50 synthetic demo puzzles once 100+ real ones exist |
+
+For example, to add about 30,000 puzzles in one go: minutes `240`, parallel
+`2` (≈ 480 Actions minutes).
 
 The run's summary page shows puzzle counts. The log prints a progress line
 every minute (games/s, puzzles/min).

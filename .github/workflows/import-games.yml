@@ -46,11 +46,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Stockfish and the app
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q stockfish
-          pip install -q -e .
+      - uses: ./.github/actions/stockfish
+
+      - name: Install the app
+        run: pip install -q -e .
 
       - name: Import games
         run: |
