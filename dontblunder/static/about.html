@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>About · Don't Blunder??</title>
+  <meta name="description" content="How Don't Blunder?? works: where the puzzles come from, what counts as a blunder, TrueSkill ratings, the clock and the leaderboard.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="legal about">
+  <h1>How it works</h1>
+  <p class="updated">The thinking behind Don't Blunder??</p>
+
+  <nav class="toc" aria-label="On this page">
+    <a href="#idea">The idea</a><a href="#puzzles">Where puzzles come from</a>
+    <a href="#threshold">What counts as a blunder</a><a href="#trueskill">TrueSkill</a>
+    <a href="#clock">The clock</a><a href="#matchmaking">Picking your next puzzle</a>
+    <a href="#leaderboard">The leaderboard</a><a href="#storm">Puzzle Storm</a>
+  </nav>
+
+  <h2 id="idea">The idea</h2>
+  <p>Most puzzle sites ask you to find the brilliant move: the sacrifice, the mate in three. But
+    that's not how most games are lost. Club games are mostly lost to blunders: a piece left
+    hanging, a check missed, a natural-looking move that walks into a fork.</p>
+  <p>So Don't Blunder?? turns the usual puzzle around. Every position comes from a real game where
+    the player to move <em>did</em> blunder. You get the same position, on a clock, and your job is
+    simply not to repeat the mistake. You don't need the best move. Any move that keeps the
+    position is a pass. That's the skill you need in a real game: noticing the danger in time.</p>
+
+  <h2 id="puzzles">Where the puzzles come from</h2>
+  <p>Most positions come from the <a href="https://database.lichess.org/" target="_blank"
+    rel="noopener">lichess open database</a>: every rated game played on lichess, published each
+    month and free for anyone to use. A miner works through it in the background:</p>
+  <ul>
+    <li><b>Analysed games only.</b> We start from games lichess has already run through its engine,
+      so we can spot candidate blunders cheaply.</li>
+    <li><b>No bullet or time scrambles.</b> Games faster than 3 minutes are skipped, and so are moves
+      made with under 10 seconds left. A blunder with no time to think teaches little.</li>
+    <li><b>A real blunder.</b> The move has to throw away at least 30 points of win chance (see
+      below), from a position that wasn't already lost (at least a 25% chance of winning).</li>
+    <li><b>Every move checked.</b> Then Stockfish analyses <em>every</em> legal move in the
+      position, not just the one played. That's what lets any safe move count, not only the
+      engine's favourite.</li>
+  </ul>
+  <p>You can also <a href="/import">import your own games</a> from Lichess or Chess.com. Then you
+    can practise on the blunders you (and your opponents) actually made.</p>
+
+  <h2 id="threshold">What counts as a blunder</h2>
+  <p>Engines measure positions in pawns: +1.0 means White is about a pawn better. But a pawn isn't
+    worth the same everywhere. Dropping from +12 to +9 changes nothing (you're still winning
+    easily), while dropping from +0.5 to −0.5 can decide the game. So we measure every move by
+    its effect on your <b>chance of winning</b>, using the same curve lichess uses:</p>
+  <figure class="about-figure">
+    <svg class="about-chart" viewBox="0 0 600 280" role="img" aria-label="Win chance against engine evaluation: an S-shaped curve through 50% at 0, about 59% at +1 and 75% at +3."><line class="grid" x1="44" x2="584" y1="244.0" y2="244.0"/><text class="tick" x="38" y="248.0" text-anchor="end">0%</text><line class="grid" x1="44" x2="584" y1="186.5" y2="186.5"/><text class="tick" x="38" y="190.5" text-anchor="end">25%</text><line class="grid" x1="44" x2="584" y1="129.0" y2="129.0"/><text class="tick" x="38" y="133.0" text-anchor="end">50%</text><line class="grid" x1="44" x2="584" y1="71.5" y2="71.5"/><text class="tick" x="38" y="75.5" text-anchor="end">75%</text><line class="grid" x1="44" x2="584" y1="14.0" y2="14.0"/><text class="tick" x="38" y="18.0" text-anchor="end">100%</text><line class="grid" y1="14" y2="244" x1="44.0" x2="44.0"/><text class="tick" y="262" x="44.0" text-anchor="middle">-8</text><line class="grid" y1="14" y2="244" x1="179.0" x2="179.0"/><text class="tick" y="262" x="179.0" text-anchor="middle">-4</text><line class="grid" y1="14" y2="244" x1="314.0" x2="314.0"/><text class="tick" y="262" x="314.0" text-anchor="middle">0</text><line class="grid" y1="14" y2="244" x1="449.0" x2="449.0"/><text class="tick" y="262" x="449.0" text-anchor="middle">+4</text><line class="grid" y1="14" y2="244" x1="584.0" x2="584.0"/><text class="tick" y="262" x="584.0" text-anchor="middle">+8</text><polyline class="curve" points="44.0,232.5 50.8,231.7 57.5,230.8 64.2,229.8 71.0,228.8 77.8,227.8 84.5,226.6 91.2,225.4 98.0,224.1 104.8,222.7 111.5,221.2 118.2,219.7 125.0,218.0 131.8,216.3 138.5,214.5 145.2,212.5 152.0,210.5 158.8,208.3 165.5,206.0 172.2,203.6 179.0,201.1 185.8,198.5 192.5,195.7 199.2,192.9 206.0,189.9 212.8,186.8 219.5,183.5 226.2,180.2 233.0,176.7 239.8,173.2 246.5,169.5 253.2,165.8 260.0,161.9 266.8,158.0 273.5,154.0 280.2,149.9 287.0,145.8 293.8,141.7 300.5,137.5 307.2,133.2 314.0,129.0 320.8,124.8 327.5,120.5 334.2,116.3 341.0,112.2 347.8,108.1 354.5,104.0 361.2,100.0 368.0,96.1 374.8,92.2 381.5,88.5 388.2,84.8 395.0,81.3 401.8,77.8 408.5,74.5 415.2,71.2 422.0,68.1 428.8,65.1 435.5,62.3 442.2,59.5 449.0,56.9 455.8,54.4 462.5,52.0 469.2,49.7 476.0,47.5 482.8,45.5 489.5,43.5 496.2,41.7 503.0,40.0 509.8,38.3 516.5,36.8 523.2,35.3 530.0,33.9 536.8,32.6 543.5,31.4 550.2,30.2 557.0,29.2 563.8,28.2 570.5,27.2 577.2,26.3 584.0,25.5"/><line class="drop" x1="398.4" y1="79.5" x2="398.4" y2="160.0"/><line class="drop dashed" x1="398.4" y1="160.0" x2="263.4" y2="160.0"/><circle class="dot-good" cx="398.4" cy="79.5" r="5"/><circle class="dot-bad" cx="263.4" cy="160.0" r="5"/><text class="note" x="408.4" y="119.7">−35 points: a blunder</text><text class="axis" x="314.0" y="278" text-anchor="middle">Engine evaluation (pawns)</text></svg>
+    <figcaption>Win chance = 50 + 50 × (2 / (1 + e<sup>−0.00368 × centipawns</sup>) − 1). Level is
+      50%, a pawn up is about 59%, three pawns up about 75%. Going from +2.5 to −1.5 drops you from
+      72% to 37%: 35 points, a blunder.</figcaption>
+  </figure>
+  <p>For each move you could play, we compare its win chance with the best move's. The difference
+    decides the result:</p>
+  <table class="about-table">
+    <tr><td>Win chance lost vs the best move</td><td>Result</td><td>Rated as</td></tr>
+    <tr><td>under 10 points</td><td class="pass"><b>Safe!</b></td><td>a win for you</td></tr>
+    <tr><td>10 to 20 points</td><td class="partial"><b>Inaccurate</b></td><td>a draw (half credit)</td></tr>
+    <tr><td>20 to 30 points (a mistake)</td><td class="fail"><b>Blunder??</b></td><td>a win for the puzzle</td></tr>
+    <tr><td>30 points or more (a blunder)</td><td class="fail"><b>Blunder??</b></td><td>a win for the puzzle</td></tr>
+    <tr><td>running out of time</td><td class="fail"><b>Time!</b></td><td>a win for the puzzle</td></tr>
+  </table>
+  <p>These bands are lichess's own inaccuracy / mistake / blunder thresholds, so they should feel
+    familiar. In most positions several moves are safe, and often the obvious one is the trap.</p>
+  <p>Stockfish checks every move at depth 12. In testing, depth 12 gave the same pass / inaccurate /
+    fail verdict as depth 16 on 98.7% of moves, and never turned a pass into a fail. It's also about
+    16 times faster, which lets us analyse far more games.</p>
+
+  <h2 id="trueskill">Ratings: you against the puzzle</h2>
+  <p>Every attempt is treated as a game between you and the puzzle. Safe means you win, Blunder??
+    means the puzzle wins, and Inaccurate is a draw. Both of you have a rating, and both change
+    after the game. A puzzle that keeps catching strong players climbs; one that everyone solves
+    sinks. Puzzles get rated the same way players do, with no hand-tuning.</p>
+  <p>The ratings come from <b><a href="https://en.wikipedia.org/wiki/TrueSkill" target="_blank"
+    rel="noopener">TrueSkill</a></b>, the rating system Microsoft Research built for Xbox Live
+    matchmaking. Unlike Elo, TrueSkill keeps two numbers for everyone:</p>
+  <ul>
+    <li><b>μ (mu), the rating:</b> its best guess at how good you are. We show it on a familiar
+      scale, with 1500 as the starting point and about 200 points between players where the
+      stronger one wins three times in four.</li>
+    <li><b>σ (sigma), the uncertainty:</b> how sure it is. Everyone starts at 1500 ± 400:
+      "probably somewhere between 700 and 2300".</li>
+  </ul>
+  <figure class="about-figure">
+    <svg class="about-chart" viewBox="0 0 600 220" role="img" aria-label="Three bell curves: a wide one for a new player (1500 ± 400), narrower after 10 puzzles (± 120) and narrow after 50 (± 55)."><text class="tick" x="63.3" y="202" text-anchor="middle">500</text><line class="grid" x1="63.3" x2="63.3" y1="14" y2="184"/><text class="tick" x="181.7" y="202" text-anchor="middle">1000</text><line class="grid" x1="181.7" x2="181.7" y1="14" y2="184"/><text class="tick" x="300.0" y="202" text-anchor="middle">1500</text><line class="grid" x1="300.0" x2="300.0" y1="14" y2="184"/><text class="tick" x="418.3" y="202" text-anchor="middle">2000</text><line class="grid" x1="418.3" x2="418.3" y1="14" y2="184"/><text class="tick" x="536.7" y="202" text-anchor="middle">2500</text><line class="grid" x1="536.7" x2="536.7" y1="14" y2="184"/><line class="base" x1="16" x2="584" y1="184" y2="184"/><polyline class="bell c1" points="16.0,183.7 17.9,183.7 19.8,183.7 21.7,183.7 23.6,183.7 25.5,183.7 27.4,183.6 29.3,183.6 31.1,183.6 33.0,183.6 34.9,183.5 36.8,183.5 38.7,183.5 40.6,183.5 42.5,183.4 44.4,183.4 46.3,183.4 48.2,183.3 50.1,183.3 52.0,183.2 53.9,183.2 55.8,183.2 57.7,183.1 59.5,183.1 61.4,183.0 63.3,183.0 65.2,182.9 67.1,182.9 69.0,182.8 70.9,182.7 72.8,182.7 74.7,182.6 76.6,182.6 78.5,182.5 80.4,182.4 82.3,182.3 84.2,182.3 86.1,182.2 87.9,182.1 89.8,182.0 91.7,181.9 93.6,181.8 95.5,181.7 97.4,181.6 99.3,181.5 101.2,181.4 103.1,181.3 105.0,181.2 106.9,181.1 108.8,181.0 110.7,180.8 112.6,180.7 114.5,180.6 116.3,180.4 118.2,180.3 120.1,180.2 122.0,180.0 123.9,179.9 125.8,179.7 127.7,179.5 129.6,179.4 131.5,179.2 133.4,179.0 135.3,178.9 137.2,178.7 139.1,178.5 141.0,178.3 142.9,178.1 144.7,177.9 146.6,177.7 148.5,177.5 150.4,177.3 152.3,177.1 154.2,176.9 156.1,176.6 158.0,176.4 159.9,176.2 161.8,175.9 163.7,175.7 165.6,175.5 167.5,175.2 169.4,175.0 171.3,174.7 173.1,174.5 175.0,174.2 176.9,174.0 178.8,173.7 180.7,173.4 182.6,173.2 184.5,172.9 186.4,172.6 188.3,172.3 190.2,172.1 192.1,171.8 194.0,171.5 195.9,171.2 197.8,171.0 199.7,170.7 201.5,170.4 203.4,170.1 205.3,169.8 207.2,169.5 209.1,169.3 211.0,169.0 212.9,168.7 214.8,168.4 216.7,168.1 218.6,167.9 220.5,167.6 222.4,167.3 224.3,167.0 226.2,166.8 228.1,166.5 229.9,166.2 231.8,166.0 233.7,165.7 235.6,165.5 237.5,165.2 239.4,165.0 241.3,164.7 243.2,164.5 245.1,164.2 247.0,164.0 248.9,163.8 250.8,163.6 252.7,163.4 254.6,163.2 256.5,163.0 258.3,162.8 260.2,162.6 262.1,162.4 264.0,162.3 265.9,162.1 267.8,161.9 269.7,161.8 271.6,161.7 273.5,161.5 275.4,161.4 277.3,161.3 279.2,161.2 281.1,161.1 283.0,161.0 284.9,160.9 286.7,160.9 288.6,160.8 290.5,160.7 292.4,160.7 294.3,160.7 296.2,160.6 298.1,160.6 300.0,160.6 301.9,160.6 303.8,160.6 305.7,160.7 307.6,160.7 309.5,160.7 311.4,160.8 313.3,160.9 315.1,160.9 317.0,161.0 318.9,161.1 320.8,161.2 322.7,161.3 324.6,161.4 326.5,161.5 328.4,161.7 330.3,161.8 332.2,161.9 334.1,162.1 336.0,162.3 337.9,162.4 339.8,162.6 341.7,162.8 343.5,163.0 345.4,163.2 347.3,163.4 349.2,163.6 351.1,163.8 353.0,164.0 354.9,164.2 356.8,164.5 358.7,164.7 360.6,165.0 362.5,165.2 364.4,165.5 366.3,165.7 368.2,166.0 370.1,166.2 371.9,166.5 373.8,166.8 375.7,167.0 377.6,167.3 379.5,167.6 381.4,167.9 383.3,168.1 385.2,168.4 387.1,168.7 389.0,169.0 390.9,169.3 392.8,169.5 394.7,169.8 396.6,170.1 398.5,170.4 400.3,170.7 402.2,171.0 404.1,171.2 406.0,171.5 407.9,171.8 409.8,172.1 411.7,172.3 413.6,172.6 415.5,172.9 417.4,173.2 419.3,173.4 421.2,173.7 423.1,174.0 425.0,174.2 426.9,174.5 428.7,174.7 430.6,175.0 432.5,175.2 434.4,175.5 436.3,175.7 438.2,175.9 440.1,176.2 442.0,176.4 443.9,176.6 445.8,176.9 447.7,177.1 449.6,177.3 451.5,177.5 453.4,177.7 455.3,177.9 457.1,178.1 459.0,178.3 460.9,178.5 462.8,178.7 464.7,178.9 466.6,179.0 468.5,179.2 470.4,179.4 472.3,179.5 474.2,179.7 476.1,179.9 478.0,180.0 479.9,180.2 481.8,180.3 483.7,180.4 485.5,180.6 487.4,180.7 489.3,180.8 491.2,181.0 493.1,181.1 495.0,181.2 496.9,181.3 498.8,181.4 500.7,181.5 502.6,181.6 504.5,181.7 506.4,181.8 508.3,181.9 510.2,182.0 512.1,182.1 513.9,182.2 515.8,182.3 517.7,182.3 519.6,182.4 521.5,182.5 523.4,182.6 525.3,182.6 527.2,182.7 529.1,182.7 531.0,182.8 532.9,182.9 534.8,182.9 536.7,183.0 538.6,183.0 540.5,183.1 542.3,183.1 544.2,183.2 546.1,183.2 548.0,183.2 549.9,183.3 551.8,183.3 553.7,183.4 555.6,183.4 557.5,183.4 559.4,183.5 561.3,183.5 563.2,183.5 565.1,183.5 567.0,183.6 568.9,183.6 570.7,183.6 572.6,183.6 574.5,183.7 576.4,183.7 578.3,183.7 580.2,183.7 582.1,183.7 584.0,183.7"/><polyline class="bell c2" points="16.0,184.0 17.9,184.0 19.8,184.0 21.7,184.0 23.6,184.0 25.5,184.0 27.4,184.0 29.3,184.0 31.1,184.0 33.0,184.0 34.9,184.0 36.8,184.0 38.7,184.0 40.6,184.0 42.5,184.0 44.4,184.0 46.3,184.0 48.2,184.0 50.1,184.0 52.0,184.0 53.9,184.0 55.8,184.0 57.7,184.0 59.5,184.0 61.4,184.0 63.3,184.0 65.2,184.0 67.1,184.0 69.0,184.0 70.9,184.0 72.8,184.0 74.7,184.0 76.6,184.0 78.5,184.0 80.4,184.0 82.3,184.0 84.2,184.0 86.1,184.0 87.9,184.0 89.8,184.0 91.7,184.0 93.6,184.0 95.5,184.0 97.4,184.0 99.3,184.0 101.2,184.0 103.1,184.0 105.0,184.0 106.9,184.0 108.8,184.0 110.7,184.0 112.6,184.0 114.5,184.0 116.3,184.0 118.2,184.0 120.1,184.0 122.0,184.0 123.9,184.0 125.8,184.0 127.7,184.0 129.6,184.0 131.5,184.0 133.4,184.0 135.3,184.0 137.2,184.0 139.1,184.0 141.0,184.0 142.9,184.0 144.7,184.0 146.6,184.0 148.5,184.0 150.4,184.0 152.3,184.0 154.2,184.0 156.1,184.0 158.0,184.0 159.9,184.0 161.8,184.0 163.7,184.0 165.6,184.0 167.5,184.0 169.4,184.0 171.3,184.0 173.1,184.0 175.0,184.0 176.9,184.0 178.8,184.0 180.7,184.0 182.6,184.0 184.5,184.0 186.4,184.0 188.3,184.0 190.2,184.0 192.1,184.0 194.0,184.0 195.9,184.0 197.8,184.0 199.7,184.0 201.5,184.0 203.4,184.0 205.3,184.0 207.2,184.0 209.1,184.0 211.0,184.0 212.9,184.0 214.8,184.0 216.7,184.0 218.6,184.0 220.5,184.0 222.4,184.0 224.3,183.9 226.2,183.9 228.1,183.9 229.9,183.9 231.8,183.9 233.7,183.8 235.6,183.8 237.5,183.7 239.4,183.7 241.3,183.6 243.2,183.5 245.1,183.4 247.0,183.2 248.9,183.0 250.8,182.8 252.7,182.6 254.6,182.3 256.5,182.0 258.3,181.6 260.2,181.1 262.1,180.6 264.0,180.0 265.9,179.3 267.8,178.5 269.7,177.6 271.6,176.5 273.5,175.4 275.4,174.1 277.3,172.7 279.2,171.2 281.1,169.5 283.0,167.6 284.9,165.6 286.7,163.5 288.6,161.2 290.5,158.7 292.4,156.1 294.3,153.4 296.2,150.5 298.1,147.6 300.0,144.5 301.9,141.5 303.8,138.3 305.7,135.2 307.6,132.0 309.5,128.9 311.4,125.9 313.3,123.0 315.1,120.2 317.0,117.6 318.9,115.2 320.8,113.1 322.7,111.1 324.6,109.5 326.5,108.2 328.4,107.2 330.3,106.5 332.2,106.1 334.1,106.1 336.0,106.5 337.9,107.2 339.8,108.2 341.7,109.5 343.5,111.1 345.4,113.1 347.3,115.2 349.2,117.6 351.1,120.2 353.0,123.0 354.9,125.9 356.8,128.9 358.7,132.0 360.6,135.2 362.5,138.3 364.4,141.5 366.3,144.5 368.2,147.6 370.1,150.5 371.9,153.4 373.8,156.1 375.7,158.7 377.6,161.2 379.5,163.5 381.4,165.6 383.3,167.6 385.2,169.5 387.1,171.2 389.0,172.7 390.9,174.1 392.8,175.4 394.7,176.5 396.6,177.6 398.5,178.5 400.3,179.3 402.2,180.0 404.1,180.6 406.0,181.1 407.9,181.6 409.8,182.0 411.7,182.3 413.6,182.6 415.5,182.8 417.4,183.0 419.3,183.2 421.2,183.4 423.1,183.5 425.0,183.6 426.9,183.7 428.7,183.7 430.6,183.8 432.5,183.8 434.4,183.9 436.3,183.9 438.2,183.9 440.1,183.9 442.0,183.9 443.9,184.0 445.8,184.0 447.7,184.0 449.6,184.0 451.5,184.0 453.4,184.0 455.3,184.0 457.1,184.0 459.0,184.0 460.9,184.0 462.8,184.0 464.7,184.0 466.6,184.0 468.5,184.0 470.4,184.0 472.3,184.0 474.2,184.0 476.1,184.0 478.0,184.0 479.9,184.0 481.8,184.0 483.7,184.0 485.5,184.0 487.4,184.0 489.3,184.0 491.2,184.0 493.1,184.0 495.0,184.0 496.9,184.0 498.8,184.0 500.7,184.0 502.6,184.0 504.5,184.0 506.4,184.0 508.3,184.0 510.2,184.0 512.1,184.0 513.9,184.0 515.8,184.0 517.7,184.0 519.6,184.0 521.5,184.0 523.4,184.0 525.3,184.0 527.2,184.0 529.1,184.0 531.0,184.0 532.9,184.0 534.8,184.0 536.7,184.0 538.6,184.0 540.5,184.0 542.3,184.0 544.2,184.0 546.1,184.0 548.0,184.0 549.9,184.0 551.8,184.0 553.7,184.0 555.6,184.0 557.5,184.0 559.4,184.0 561.3,184.0 563.2,184.0 565.1,184.0 567.0,184.0 568.9,184.0 570.7,184.0 572.6,184.0 574.5,184.0 576.4,184.0 578.3,184.0 580.2,184.0 582.1,184.0 584.0,184.0"/><polyline class="bell c3" points="16.0,184.0 17.9,184.0 19.8,184.0 21.7,184.0 23.6,184.0 25.5,184.0 27.4,184.0 29.3,184.0 31.1,184.0 33.0,184.0 34.9,184.0 36.8,184.0 38.7,184.0 40.6,184.0 42.5,184.0 44.4,184.0 46.3,184.0 48.2,184.0 50.1,184.0 52.0,184.0 53.9,184.0 55.8,184.0 57.7,184.0 59.5,184.0 61.4,184.0 63.3,184.0 65.2,184.0 67.1,184.0 69.0,184.0 70.9,184.0 72.8,184.0 74.7,184.0 76.6,184.0 78.5,184.0 80.4,184.0 82.3,184.0 84.2,184.0 86.1,184.0 87.9,184.0 89.8,184.0 91.7,184.0 93.6,184.0 95.5,184.0 97.4,184.0 99.3,184.0 101.2,184.0 103.1,184.0 105.0,184.0 106.9,184.0 108.8,184.0 110.7,184.0 112.6,184.0 114.5,184.0 116.3,184.0 118.2,184.0 120.1,184.0 122.0,184.0 123.9,184.0 125.8,184.0 127.7,184.0 129.6,184.0 131.5,184.0 133.4,184.0 135.3,184.0 137.2,184.0 139.1,184.0 141.0,184.0 142.9,184.0 144.7,184.0 146.6,184.0 148.5,184.0 150.4,184.0 152.3,184.0 154.2,184.0 156.1,184.0 158.0,184.0 159.9,184.0 161.8,184.0 163.7,184.0 165.6,184.0 167.5,184.0 169.4,184.0 171.3,184.0 173.1,184.0 175.0,184.0 176.9,184.0 178.8,184.0 180.7,184.0 182.6,184.0 184.5,184.0 186.4,184.0 188.3,184.0 190.2,184.0 192.1,184.0 194.0,184.0 195.9,184.0 197.8,184.0 199.7,184.0 201.5,184.0 203.4,184.0 205.3,184.0 207.2,184.0 209.1,184.0 211.0,184.0 212.9,184.0 214.8,184.0 216.7,184.0 218.6,184.0 220.5,184.0 222.4,184.0 224.3,184.0 226.2,184.0 228.1,184.0 229.9,184.0 231.8,184.0 233.7,184.0 235.6,184.0 237.5,184.0 239.4,184.0 241.3,184.0 243.2,184.0 245.1,184.0 247.0,184.0 248.9,184.0 250.8,184.0 252.7,184.0 254.6,184.0 256.5,184.0 258.3,184.0 260.2,184.0 262.1,184.0 264.0,184.0 265.9,184.0 267.8,184.0 269.7,184.0 271.6,184.0 273.5,184.0 275.4,184.0 277.3,184.0 279.2,184.0 281.1,184.0 283.0,184.0 284.9,184.0 286.7,184.0 288.6,184.0 290.5,184.0 292.4,184.0 294.3,184.0 296.2,183.9 298.1,183.9 300.0,183.8 301.9,183.6 303.8,183.4 305.7,183.0 307.6,182.4 309.5,181.5 311.4,180.3 313.3,178.5 315.1,176.0 317.0,172.7 318.9,168.3 320.8,162.6 322.7,155.6 324.6,146.9 326.5,136.7 328.4,125.0 330.3,111.8 332.2,97.6 334.1,82.8 336.0,67.8 337.9,53.5 339.8,40.5 341.7,29.4 343.5,21.0 345.4,15.8 347.3,14.0 349.2,15.8 351.1,21.0 353.0,29.4 354.9,40.5 356.8,53.5 358.7,67.8 360.6,82.8 362.5,97.6 364.4,111.8 366.3,125.0 368.2,136.7 370.1,146.9 371.9,155.6 373.8,162.6 375.7,168.3 377.6,172.7 379.5,176.0 381.4,178.5 383.3,180.3 385.2,181.5 387.1,182.4 389.0,183.0 390.9,183.4 392.8,183.6 394.7,183.8 396.6,183.9 398.5,183.9 400.3,184.0 402.2,184.0 404.1,184.0 406.0,184.0 407.9,184.0 409.8,184.0 411.7,184.0 413.6,184.0 415.5,184.0 417.4,184.0 419.3,184.0 421.2,184.0 423.1,184.0 425.0,184.0 426.9,184.0 428.7,184.0 430.6,184.0 432.5,184.0 434.4,184.0 436.3,184.0 438.2,184.0 440.1,184.0 442.0,184.0 443.9,184.0 445.8,184.0 447.7,184.0 449.6,184.0 451.5,184.0 453.4,184.0 455.3,184.0 457.1,184.0 459.0,184.0 460.9,184.0 462.8,184.0 464.7,184.0 466.6,184.0 468.5,184.0 470.4,184.0 472.3,184.0 474.2,184.0 476.1,184.0 478.0,184.0 479.9,184.0 481.8,184.0 483.7,184.0 485.5,184.0 487.4,184.0 489.3,184.0 491.2,184.0 493.1,184.0 495.0,184.0 496.9,184.0 498.8,184.0 500.7,184.0 502.6,184.0 504.5,184.0 506.4,184.0 508.3,184.0 510.2,184.0 512.1,184.0 513.9,184.0 515.8,184.0 517.7,184.0 519.6,184.0 521.5,184.0 523.4,184.0 525.3,184.0 527.2,184.0 529.1,184.0 531.0,184.0 532.9,184.0 534.8,184.0 536.7,184.0 538.6,184.0 540.5,184.0 542.3,184.0 544.2,184.0 546.1,184.0 548.0,184.0 549.9,184.0 551.8,184.0 553.7,184.0 555.6,184.0 557.5,184.0 559.4,184.0 561.3,184.0 563.2,184.0 565.1,184.0 567.0,184.0 568.9,184.0 570.7,184.0 572.6,184.0 574.5,184.0 576.4,184.0 578.3,184.0 580.2,184.0 582.1,184.0 584.0,184.0"/><text class="axis" x="300.0" y="218" text-anchor="middle">Rating</text></svg>
+    <p class="legend-row"><span><span class="key c1"></span>New player: 1500 ± 400</span>
+      <span><span class="key c2"></span>After 10 puzzles: 1640 ± 120</span>
+      <span><span class="key c3"></span>After 50: 1700 ± 55</span></p>
+    <figcaption>As you play, σ shrinks: about ± 120 after 10 puzzles, ± 55 after 50. (Illustrative:
+      where your curve ends up depends on how you play.)</figcaption>
+  </figure>
+  <p>That uncertainty decides how much each result moves you:</p>
+  <ul>
+    <li><b>When σ is large</b>, results move you a lot. Pass your very first puzzle and you jump
+      from 1500 to about 1710; fail it and you drop to about 1290. One game says a lot when the
+      system knows nothing.</li>
+    <li><b>When σ is small</b>, results move you a little.</li>
+    <li><b>Surprises count more.</b> Beating a puzzle rated well above you is surprising, so it
+      moves you further than beating one you were expected to beat.</li>
+  </ul>
+  <p>Under the hood, TrueSkill assumes each performance is your skill plus some random noise. After
+    each game it updates its belief about both players using Bayes' rule. If you'd like the full
+    story, it's told step by step, with pictures, in
+    <a href="https://www.mbmlbook.com/TrueSkill.html" target="_blank" rel="noopener">chapter 3 of
+    <i>Model-Based Machine Learning</i></a>.</p>
+
+  <h2 id="clock">The clock</h2>
+  <p>Finding a safe move with 45 seconds is easier than with 5. So time is part of the model. Your
+    performance on a puzzle is</p>
+  <p class="formula">your skill + γ × log<sub>2</sub>(seconds ÷ 15) + noise</p>
+  <p>Your rating is your strength with 15 seconds on the clock. γ (gamma) is how much each
+    <em>doubling</em> of thinking time is worth. Nobody sets γ: the system learns it from everyone's
+    results. It starts from a guess of about 100 rating points per doubling. Which time counts:</p>
+  <ul>
+    <li><b>When you pass,</b> it's the time you actually used. If you found it in 4 seconds, you'd
+      have found it with 4 on the clock, so a quick solve is stronger evidence than a slow one.
+      Anything under 3 seconds counts as 3, so lucky snap moves don't earn a fortune.</li>
+    <li><b>When you don't pass,</b> it's the full time you had. Moving early doesn't excuse a bad
+      move.</li>
+  </ul>
+  <p>By default each rated puzzle gets a different clock, between 5 and 45 seconds. That variety
+    is what lets the system learn γ. You can also pick a fixed clock (10, 15 or 30 seconds) or an
+    adaptive one. Your rating means the same whichever you choose, because it's always measured at
+    15 seconds. Puzzles you've seen before, and puzzles you pause, aren't rated.</p>
+
+  <h2 id="matchmaking">Picking your next puzzle</h2>
+  <p>Because the model knows your rating, the puzzle's rating and the clock, it can predict your
+    chance of passing before you start. We use that to pick puzzles:</p>
+  <ul>
+    <li><b>Most of the time (80%)</b> you get a puzzle you'll pass about 60% of the time.
+      That's hard enough to make you think, and easy enough not to be discouraging.</li>
+    <li><b>The other 20%</b> are picked to teach the system the most. These are usually newer
+      puzzles whose ratings are still uncertain, kept to ones you have a 35–85% chance of
+      passing. Each puzzle you play sharpens its rating for everyone after you.</li>
+  </ul>
+  <p>We check these predictions against what actually happens: if the model says 60%, players
+    should pass about 60% of the time. It's how we know the numbers mean something.</p>
+
+  <h2 id="leaderboard">The leaderboard</h2>
+  <p>Ranking by rating alone would reward luck. A new player who passes their first ten puzzles
+    might be rated 1900, but with an uncertainty of ±150 that rating means much less than a
+    1850 earned over hundreds of puzzles. So the leaderboard ranks by a cautious score:</p>
+  <p class="formula">TrueSkill score = rating − 3σ</p>
+  <p>That's a level you're almost certainly (99.9%) above. For example:</p>
+  <ul>
+    <li><b>A new player</b> at 1500 ± 400 scores 1500 − 1200 = 300.</li>
+    <li><b>After ten good puzzles</b>, 1900 ± 150 scores 1450.</li>
+    <li><b>A steady player</b> at 1850 ± 50 scores 1700, and ranks above them.</li>
+  </ul>
+  <p>Your score climbs both as you get better <em>and</em> as the system becomes sure of you. A
+    lucky streak can't put you on top; being consistently good does. This is the same "μ − 3σ"
+    that Xbox leaderboards used.</p>
+  <p>Some details:</p>
+  <ul>
+    <li><b>Who appears:</b> signed-in players with at least 10 rated puzzles. You can opt out in
+      <a href="/settings">Settings</a>.</li>
+    <li><b>The bars:</b> each row shows rating ± 3σ. The dot is the rating, and the left end of the
+      bar is the score.</li>
+    <li><b><a href="/clubs">Club</a> leaderboards</b> work the same way, but show only club
+      members, from their first rated puzzle.</li>
+    <li><b>The Puzzle Storm board</b> ranks your best Storm score: all time, this week or today.</li>
+  </ul>
+
+  <h2 id="storm">Puzzle Storm</h2>
+  <p>Storm is the quick-fire, unrated mode. You get 3 minutes. The first puzzle is well below your
+    rating, and each one you solve brings a slightly harder one (about 50 points up). Every
+    blunder costs 10 seconds. Every 5 solves in a row earn 5 seconds back. Storm only uses puzzles
+    where few moves are safe, so they're sharp. The clock is kept on the server, so it's fair for
+    everyone.</p>
+
+  <h2>Questions?</h2>
+  <p>Something unclear, or a puzzle that looks wrong? Use the <a href="/feedback">Suggestions</a>
+    link: every message is read.</p>
+  <div class="cta about-cta"><a class="btn" href="/play">Try a puzzle →</a><a class="btn secondary" href="/leaderboard">Leaderboard</a></div>
+</main>
+
+  <footer>
+    <p class="site-links"><a href="/feedback">Suggestions</a><a href="/about">About</a><a href="/donate" data-donate hidden>Donate</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
+  </footer>
+  <script src="/static/account.js"></script>
+  <script src="/static/about.js"></script>
+  <script src="/static/site.js"></script>
+</body>
+</html>

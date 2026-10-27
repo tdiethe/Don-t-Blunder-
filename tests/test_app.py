@@ -284,3 +284,9 @@ def test_migration_leaves_busy_tables_alone(db_target):
     finally:
         miner.rollback()
         miner.close()
+
+
+def test_about_page(client):
+    html = client.get("/about").text
+    assert "How it works" in html and "rating − 3σ" in html and "about.js" in html
+    assert 'href="/about"' in client.get("/").text
