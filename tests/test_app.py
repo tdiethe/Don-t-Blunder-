@@ -255,3 +255,32 @@ def test_clock_modes_are_rated_and_recorded(client, db_target):
     assert p["clock"] == "adaptive" and timemodel.T_MIN <= p["time_limit"] <= timemodel.T_MAX
     p = other.get("/api/puzzle/next?clock=bogus").json()
     assert p["clock"] == "varied"
+
+
+def test_migration_leaves_busy_tables_alone(db_target):
+    """A deploy adds tables while the miner is mid-transaction on positions.
+
+    Setup used to re-run the whole schema script, locking every table, so it
+    deadlocked with the miner and the site returned 503 until mining stopped.
+    """
+    if not db.is_postgres(db_target):
+        pytest.skip("Postgres locking")
+    import psycopg
+
+    conn = db.connect(db_target)
+    conn.close()
+    with psycopg.connect(db_target, autocommit=True) as c:  # an older schema: no clubs yet
+        c.execute("DROP TABLE club_members, clubs")
+    miner = psycopg.connect(db_target)
+    miner.execute("""INSERT INTO positions (epd, fen, blunder_uci, blunder_san, blunder_loss, best_win,
+                       n_legal, n_ok, source, engine_depth) VALUES ('x', 'x', 'a', 'a', 1, 1, 1, 1, 'x', 1)""")
+    miner.execute("UPDATE ingest_runs SET games_seen = games_seen")
+    try:
+        start = time.monotonic()
+        c = TestClient(create_app(db_target))
+        assert c.get("/api/clubs").status_code == 200
+        assert time.monotonic() - start < 4  # nothing waited on the miner's locks
+        assert db.connect(db_target, init=False)._pg_pending() == []
+    finally:
+        miner.rollback()
+        miner.close()
