@@ -20,20 +20,72 @@ function stat(value, label) {
 
 function pct(n, d) { return d ? `${Math.round((100 * n) / d)}%` : "–"; }
 
-// Rating over time as an inline SVG line (themed by CSS variables).
-function chart(points) {
-  const w = 600, h = 160, pad = 6;
-  const lo = Math.min(...points) - 20, hi = Math.max(...points) + 20;
-  const x = (i) => pad + (i * (w - 2 * pad)) / Math.max(points.length - 1, 1);
-  const y = (v) => h - pad - ((v - lo) * (h - 2 * pad)) / (hi - lo);
-  const line = points.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const last = points[points.length - 1];
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" ` +
-    `aria-label="Rating over the last ${points.length - 1} rated puzzles, from ${points[0]} to ${last}">` +
-    `<polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="2.5" ` +
-    `vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>` +
-    `<div class="chart-axis small"><span>${points.length - 1} rated puzzles ago</span>` +
-    `<span>low ${Math.min(...points)} · high ${Math.max(...points)} · now <b>${last}</b></span></div>`;
+// Rating over time: the rating line inside TrueSkill's 95% band (rating ± 2σ),
+// which narrows as the model becomes surer of the player's strength. Drawn at
+// the container's pixel width (so text stays crisp) and redrawn on resize.
+function drawChart(el, points) {
+  const w = Math.max(el.clientWidth, 260), h = 220;
+  const m = { l: 44, r: 10, t: 10, b: 24 };
+  const elos = points.map((p) => p.elo);
+  const now = points[points.length - 1];
+  // Fit the rating line plus today's band; the early, wider band is clipped.
+  let lo = Math.min(...elos) - 2 * now.sd, hi = Math.max(...elos) + 2 * now.sd;
+  if (hi - lo < 200) { const mid = (hi + lo) / 2; lo = mid - 100; hi = mid + 100; }
+  const n0 = points[0].n, n1 = Math.max(now.n, n0 + 1);
+  const x = (n) => m.l + ((n - n0) * (w - m.l - m.r)) / (n1 - n0);
+  const y = (v) => m.t + ((hi - v) * (h - m.t - m.b)) / (hi - lo);
+  const xy = (p, v) => `${x(p.n).toFixed(1)},${y(v).toFixed(1)}`;
+  const band = points.map((p) => xy(p, p.elo + 2 * p.sd)).concat(
+    points.slice().reverse().map((p) => xy(p, p.elo - 2 * p.sd))).join(" ");
+  const line = points.map((p) => xy(p, p.elo)).join(" ");
+  const step = [50, 100, 200, 250, 500].find((s) => (hi - lo) / s <= 5) || 1000;
+  let grid = "";
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    grid += `<line x1="${m.l}" x2="${w - m.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/>` +
+      `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+  el.innerHTML =
+    `<svg class="chart" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" ` +
+    `aria-label="Rating over ${points.length - 1} rated puzzles: from ${points[0].elo} ± ${2 * points[0].sd} to ${now.elo} ± ${2 * now.sd}">` +
+    `<defs><clipPath id="plot"><rect x="${m.l}" y="${m.t}" width="${w - m.l - m.r}" height="${h - m.t - m.b}"/></clipPath></defs>` +
+    grid +
+    `<g clip-path="url(#plot)"><polygon points="${band}" class="band"/>` +
+    `<polyline points="${line}" class="line"/></g>` +
+    `<text x="${m.l}" y="${h - 6}">${n0 ? `puzzle ${n0}` : "start"}</text>` +
+    `<text x="${w - m.r}" y="${h - 6}" text-anchor="end">puzzle ${now.n}</text>` +
+    `<g class="cursor" hidden><line class="cursor-line" y1="${m.t}" y2="${h - m.b}"/><circle r="4"/></g>` +
+    `</svg><div class="chart-tip small" aria-live="polite"></div>`;
+
+  // Hover or touch to read off any point.
+  const svg = el.querySelector("svg"), cur = svg.querySelector(".cursor"), tip = el.querySelector(".chart-tip");
+  const show = (ev) => {
+    const px = ev.clientX - svg.getBoundingClientRect().left;
+    const n = Math.round(n0 + ((px - m.l) * (n1 - n0)) / (w - m.l - m.r));
+    const p = points[Math.max(0, Math.min(points.length - 1, n - n0))];
+    cur.removeAttribute("hidden");
+    cur.querySelector("line").setAttribute("x1", x(p.n));
+    cur.querySelector("line").setAttribute("x2", x(p.n));
+    cur.querySelector("circle").setAttribute("cx", x(p.n));
+    cur.querySelector("circle").setAttribute("cy", y(p.elo));
+    tip.innerHTML = `${p.n ? `After puzzle ${p.n}` : "Start"}: <b>${p.elo}</b>, 95% sure it's ${p.elo - 2 * p.sd}–${p.elo + 2 * p.sd}`;
+  };
+  svg.addEventListener("pointermove", show);
+  svg.addEventListener("pointerdown", show);
+  svg.addEventListener("pointerleave", () => { cur.setAttribute("hidden", ""); tip.textContent = ""; });
+}
+
+function chartSection(p) {
+  const pts = p.history, first = pts[0], now = pts[pts.length - 1];
+  const shrunk = first.sd ? Math.round(100 * (1 - now.sd / first.sd)) : 0;
+  $("chart-stats").innerHTML =
+    stat(`${now.elo}`, "now") +
+    stat(p.peak, "peak") + stat(p.lowest, "lowest") +
+    stat(`±${2 * now.sd}`, `95% range${first.n === 0 && shrunk > 0 ? ` <span class="small">(was ±${2 * first.sd}: ${shrunk}% narrower)</span>` : ""}`);
+  drawChart($("chart"), pts);
+  let width = $("chart").clientWidth;
+  new ResizeObserver(() => {
+    if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; drawChart($("chart"), pts); }
+  }).observe($("chart"));
 }
 
 function render(p) {
@@ -60,7 +112,7 @@ function render(p) {
 
   if (p.history.length > 1) {
     $("chart-section").hidden = false;
-    $("chart").innerHTML = chart(p.history);
+    chartSection(p);
   }
 
   const st = p.storm;

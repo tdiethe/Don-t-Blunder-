@@ -141,11 +141,7 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
         "SELECT provider, username, rating FROM identities WHERE user_id = ? ORDER BY created_at",
         (user["id"],)).fetchall()
     rating = trueskill.Rating(user["mu"], user["sigma"])
-    rated = conn.execute(
-        """SELECT user_mu_before, user_mu_after FROM attempts WHERE user_id = ? AND rated = 1
-           ORDER BY id DESC LIMIT 300""", (user["id"],)).fetchall()[::-1]
-    history = ([round(trueskill.to_elo(rated[0]["user_mu_before"]))] +
-               [round(trueskill.to_elo(r["user_mu_after"])) for r in rated]) if rated else []
+    history, extremes = rating_history(conn, user["id"])
     records = storm.records(conn, user)
     out = {
         "name": public_name(user, ids),
@@ -154,7 +150,8 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
         "rating": {"elo": rating.elo, "provisional": user["sigma"] > PROVISIONAL_SIGMA,
                    "sigma_elo": round(user["sigma"] * trueskill.ELO_PER_MU)},
         "attempts": user["attempts"], "passes": user["passes"],
-        "history": history,
+        "history": history,  # [{n, elo, sd}]: rating and its uncertainty after n puzzles
+        **extremes,
         "storm": {k: records[k] for k in ("all_time", "today", "runs")},
         "accounts": [{"provider": i["provider"], "username": i["username"]}
                      for i in ids if i["provider"] in CHESS_SITES],
@@ -192,6 +189,37 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
     out["your_puzzles"] = conn.execute(
         "SELECT COUNT(*) AS n FROM user_positions WHERE user_id = ?", (user["id"],)).fetchone()["n"]
     return out
+
+
+def _point(n: int, mu: float, sigma: float) -> dict:
+    return {"n": n, "elo": round(trueskill.to_elo(mu)), "sd": round(sigma * trueskill.ELO_PER_MU)}
+
+
+def rating_history(conn: Connection, user_id: str, limit: int = 300) -> tuple[list[dict], dict]:
+    """The last ``limit`` rated attempts as points (with the rating before the first
+    of them), and the all-time peak and lowest ratings.
+
+    ``sd`` is TrueSkill's uncertainty (sigma) in rating points: it shrinks as the
+    model learns how strong the player is."""
+    total = conn.execute("SELECT COUNT(*) AS n FROM attempts WHERE user_id = ? AND rated = 1",
+                         (user_id,)).fetchone()["n"]
+    if not total:
+        return [], {"peak": None, "lowest": None}
+    rows = conn.execute(
+        """SELECT user_mu_before, user_sigma_before, user_mu_after, user_sigma_after
+           FROM attempts WHERE user_id = ? AND rated = 1 ORDER BY id DESC LIMIT ?""",
+        (user_id, limit)).fetchall()[::-1]
+    first = total - len(rows)
+    points = [_point(first, rows[0]["user_mu_before"], rows[0]["user_sigma_before"])] + [
+        _point(first + i + 1, r["user_mu_after"], r["user_sigma_after"]) for i, r in enumerate(rows)]
+    ext = conn.execute(
+        """SELECT MAX(user_mu_after) AS hi, MIN(user_mu_after) AS lo,
+                  (SELECT user_mu_before FROM attempts WHERE user_id = ? AND rated = 1
+                   ORDER BY id LIMIT 1) AS start
+           FROM attempts WHERE user_id = ? AND rated = 1""", (user_id, user_id)).fetchone()
+    elo = lambda mu: round(trueskill.to_elo(mu))  # noqa: E731
+    return points, {"peak": elo(max(ext["hi"], ext["start"])),
+                    "lowest": elo(min(ext["lo"], ext["start"]))}
 
 
 def public_profile(conn: Connection, public_id: str) -> dict | None:

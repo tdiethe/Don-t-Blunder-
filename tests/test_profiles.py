@@ -136,7 +136,12 @@ def test_rating_history(site, db_target):
         alice.post(f"/api/puzzle/{p['id']}/attempt",
                    json={"ticket": p["ticket"], "uci": p["legal"][0], "time_used": 2})
     prof = alice.get("/api/profile").json()
-    assert len(prof["history"]) == 4 and prof["history"][0] == 1740  # starts where she was
+    h = prof["history"]
+    assert [p["n"] for p in h] == [0, 1, 2, 3] and h[0]["elo"] == 1740  # starts where she was
+    assert h[0]["sd"] == round(3 * 200 / (25 / 6))  # sigma 3, in rating points
+    elos = [p["elo"] for p in h]
+    assert prof["peak"] == max(elos) and prof["lowest"] == min(elos)
+    assert h[-1]["elo"] == prof["rating"]["elo"]
     assert len(prof["recent"]) == 3 and sum(c["n"] for c in prof["clocks"]) == 3
 
 
@@ -147,3 +152,28 @@ def test_delete_my_data_removes_you_from_leaderboards(site):
     gina = people["gina"][1]
     assert names(gina.get("/api/leaderboard").json()) == [("Gina S.", 1644)]
     assert names(gina.get("/api/leaderboard?board=storm").json()) == [("Gina S.", 15)]
+
+
+def test_history_window_and_shrinking_uncertainty(db_target):
+    conn = db.connect(db_target)
+    user = accounts.new_user(conn)
+    load_puzzles(conn, json.loads(DEMO_PUZZLES.read_text()))
+    pid = conn.execute("SELECT id FROM positions LIMIT 1").fetchone()["id"]
+    mu, sigma = 25.0, 25 / 3
+    for i in range(12):  # alternate wins and losses while sigma shrinks
+        after = (mu + (1.5 if i % 2 == 0 else -1.0), sigma * 0.9)
+        conn.execute(
+            """INSERT INTO attempts (user_id, position_id, uci, loss, outcome, rated,
+                   user_mu_before, user_sigma_before, user_mu_after, user_sigma_after)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (user["id"], pid, "e2e4", 0, "pass", 1, mu, sigma, *after))
+        mu, sigma = after
+    conn.commit()
+    points, ext = profiles.rating_history(conn, user["id"], limit=5)
+    assert [p["n"] for p in points] == [7, 8, 9, 10, 11, 12]  # the last 5, plus the one before
+    sds = [p["sd"] for p in points]
+    assert sds == sorted(sds, reverse=True)
+    assert ext["lowest"] == 1500 and ext["peak"] > points[-1]["elo"] - 1  # all-time, not just the window
+    assert profiles.rating_history(conn, accounts.new_user(conn)["id"]) == (
+        [], {"peak": None, "lowest": None})
+    conn.close()
