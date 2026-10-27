@@ -83,6 +83,7 @@ async function overview() {
 // (the list is paged); clicking the current column flips its direction.
 const PUZZLE_COLUMNS = [["id", "#", "desc", true], ["loss", "Blunder", "desc"], ["game", "Game", "asc"],
   ["source", "Source", "asc"], ["rating", "Rating", "desc", true], ["sd", "± (2σ)", "desc", true],
+  ["low", "Rating − 2σ", "desc", true],
   ["played", "Played", "desc", true], ["safe", "Safe", "asc", true], ["status", "Status", "desc"]];
 
 function sortHeader(name, params, columns) {
@@ -121,7 +122,7 @@ async function puzzles(params) {
         <td><a href="#puzzle/${r.id}">${esc(r.blunder_san)}??</a> <span class="small">−${Math.round(r.blunder_loss)}%</span></td>
         <td class="small">${esc(r.white || "?")} – ${esc(r.black || "?")}</td>
         <td class="small">${esc(r.source)}</td>
-        <td class="num">${r.elo}</td><td class="num small">±${2 * r.sd}</td>
+        <td class="num">${r.elo}</td><td class="num small">±${2 * r.sd}</td><td class="num">${r.elo - 2 * r.sd}</td>
         <td class="num">${r.attempts}</td><td class="num">${pct(r.pass_rate)}</td>
         <td>${r.disabled ? '<span class="status failed">out</span>' : '<span class="small">in play</span>'}</td></tr>`).join("")}
     </table></div>
@@ -148,7 +149,7 @@ async function puzzle(id) {
       <div>
         <div class="stat-row compact">${stat(p.elo, `rating <span class="small">± ${2 * p.sd}</span>`)}
           ${stat(n(p.attempts), "rated attempts")}${stat(pct(p.attempts ? p.passes / p.attempts : null), "safe")}
-          ${stat(n(p.timeouts), "timeouts")}${stat(n(p.storm_seen), "Storm views")}</div>
+          ${stat(n(p.timeouts), "timeouts")}${stat(n(p.skips), "skipped (paused)")}${stat(n(p.storm_seen), "Storm views")}</div>
         <table class="facts">
           <tr><td>Blunder</td><td><b>${esc(p.blunder_san)}??</b> threw away ${Math.round(p.blunder_loss)}% (red arrow); best ${esc(best.san)} (green)</td></tr>
           <tr><td>Game</td><td>${esc(p.white || "?")} – ${esc(p.black || "?")}${p.mover_elo ? ` · blunderer ${p.mover_elo}` : ""}
@@ -237,9 +238,10 @@ async function user(pid) {
       ${stat(u.storm.all_time, "Storm best")}${stat(n(u.your_puzzles), "puzzles from imports")}</div>
     <section class="panel section"><h2>Fair-play signals</h2>
       <div class="stat-row compact">${stat(pct(s.pass_rate), "safe")}${stat(s.median_pass_time ?? "–", "median solve (s)")}
-        ${stat(n(s.fast_passes), "solves under 3 s")}${stat(s.storm_best, "Storm best")}${stat(n(s.imports), "imports")}</div>
+        ${stat(n(s.fast_passes), "solves under 3 s")}${stat(s.storm_best, "Storm best")}${stat(n(s.skips), "skips (paused)")}${stat(n(s.imports), "imports")}</div>
       <p class="small">A high success rate with very fast solves on hard puzzles is worth a closer look; on its
-        own it can just mean a strong player. Check the recent puzzles below.</p>
+        own it can just mean a strong player. Lots of skips can mean pausing to dodge hard positions.
+        Check the recent puzzles below.</p>
     </section>
     ${u.history.length > 1 ? `<section class="panel section"><h2>Rating</h2><div id="uchart" class="chart-wrap"></div>
       <p class="small chart-legend"><span class="key line-key"></span> rating <span class="key band-key"></span> 95% range

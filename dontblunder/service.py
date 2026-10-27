@@ -136,6 +136,29 @@ class InvalidIssue(Exception):
     pass
 
 
+def skip_puzzle(conn: Connection, user: dict, position_id: int, issue_id: str,
+                now: float | None = None) -> None:
+    """Set aside a served puzzle (the player paused). Unrated either way, but it
+    counts as seen, so it won't come back as a rated puzzle. Recorded as an
+    attempt with outcome "skip" so admins can see how often someone skips."""
+    now = now or time.time()
+    issue = conn.execute(
+        "SELECT * FROM issues WHERE id = ? AND user_id = ? AND position_id = ? AND used = 0",
+        (issue_id, user["id"], position_id),
+    ).fetchone()
+    if issue is None:
+        raise InvalidIssue("unknown or already used puzzle ticket")
+    conn.execute("UPDATE issues SET used = 1 WHERE id = ?", (issue_id,))
+    conn.execute(
+        """INSERT INTO attempts (user_id, position_id, uci, loss, outcome, rated, user_mu_before,
+               user_sigma_before, user_mu_after, user_sigma_after, time_limit, time_used, clock_mode)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (user["id"], position_id, "", 0.0, "skip", 0, user["mu"], user["sigma"], user["mu"],
+         user["sigma"], issue["time_limit"], max(now - issue["issued_at"], 0.0), issue["clock_mode"]),
+    )
+    conn.commit()
+
+
 def submit_attempt(
     conn: Connection,
     user: dict,

@@ -5,6 +5,9 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const TRUESKILL_URL = "https://en.wikipedia.org/wiki/TrueSkill";
+const MBML_URL = "https://www.mbmlbook.com/TrueSkill.html";  // Model-Based Machine Learning, chapter 3
+
 function state() {
   const [board, period] = location.hash.slice(1).split("-");
   return { board: board === "storm" ? "storm" : "rating",
@@ -42,11 +45,16 @@ function explain(data) {
     ? `<p class="small">For example, ${esc(e.name)} is rated ${e.elo} with σ = ${e.sd}, so their score is
        ${e.elo} − 3 × ${e.sd} = <b>${e.value}</b>.</p>` : "";
   return `<h2>How the ranking works</h2>
-    <p>Every rating comes with an uncertainty, <b>σ</b>: how sure the rating system (TrueSkill) is
+    <p>Every rating comes with an uncertainty, <b>σ</b>: how sure the rating system
+      (<a href="${TRUESKILL_URL}" target="_blank" rel="noopener">TrueSkill</a>) is
       about it. The leaderboard ranks by a cautious score, <b>rating − 3σ</b>: a level you're
       almost certainly (99.9%) above. New players have a large σ, so their score starts low and
       climbs as their rating settles. A lucky streak can't put you on top; being consistently good
       does.</p>${example}
+    <p class="small">How TrueSkill works:
+      <a href="${MBML_URL}" target="_blank" rel="noopener">Chapter 3 of <i>Model-Based Machine Learning</i></a>
+      (a gentle, worked introduction) or
+      <a href="${TRUESKILL_URL}" target="_blank" rel="noopener">Wikipedia</a>.</p>
     <p class="small legend"><span class="range demo"><span class="span" style="left:10%;right:10%"></span>` +
     `<span class="score-tick" style="left:10%"></span><span class="dot" style="left:50%"></span></span>
       dot: rating · bar: rating ± 3σ · left end: score</p>`;
@@ -75,7 +83,8 @@ async function load() {
   $("board").className = board;
   $("board").innerHTML = data.entries.length
     ? (board === "rating"
-      ? `<tr><td class="num">#</td><td>Player</td><td class="num">Score</td><td class="range-cell">Rating ± 3σ</td><td></td></tr>`
+      ? `<tr><td class="num">#</td><td>Player</td><td class="num"><a href="${TRUESKILL_URL}" target="_blank" rel="noopener" ` +
+        `title="TrueSkill on Wikipedia: rating − 3σ">TrueSkill</a></td><td class="range-cell">Rating ± 3σ</td><td></td></tr>`
       : `<tr><td class="num">#</td><td>Player</td><td class="num">Best</td><td></td></tr>`) +
       data.entries.map((e) => row(e, board, scale)).join("") +
       (data.you ? `<tr class="gap"><td colspan="${cols}">…</td></tr>` + row(data.you, board, scale) : "")

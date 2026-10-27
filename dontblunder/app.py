@@ -55,6 +55,10 @@ class ImportIn(BaseModel):
     agree: bool = False  # puzzles from these games join the shared pool
 
 
+class SkipIn(BaseModel):
+    ticket: str
+
+
 class FeedbackIn(BaseModel):
     message: str
     contact: str = ""
@@ -220,6 +224,10 @@ def create_app(target: str | os.PathLike | None = None,
             "database": "postgres" if db.is_postgres(target) else ("none" if config_error else "sqlite"),
             "seed_demo": os.environ.get("SEED_DEMO", "").lower() in ("1", "true", "yes"),
             "ok": False, "positions": None, "error": config_error,
+            # Counts only (this page is public): are the ADMINS entries understood?
+            "admins": len(admin.parse_admins(os.environ.get("ADMINS", ""))[0]),
+            "admins_ignored": len(admin.parse_admins(os.environ.get("ADMINS", ""))[1]),
+            "suggestion_emails": feedback.notifications_configured(),
         }
         if config_error:
             return info
@@ -390,10 +398,15 @@ def create_app(target: str | os.PathLike | None = None,
         if not security.allow(conn, f"feedback:{security.client_key(request)}", FEEDBACK_PER_HOUR, 3600):
             raise HTTPException(429, "Thanks! That's a lot of suggestions at once: please try again later.")
         try:
-            return feedback.submit(conn, user["id"] if user else None, body.message, body.contact,
-                                   body.page)
+            row = feedback.submit(conn, user["id"] if user else None, body.message, body.contact,
+                                  body.page)
         except feedback.FeedbackError as e:
             raise HTTPException(400, str(e))
+        sender = "a guest"
+        if user and accounts.identities(conn, user["id"]):
+            sender = profiles.public_name(user, accounts.identities(conn, user["id"]))
+        feedback.notify(row, sender, f"{public_base(request)}/admin#feedback")
+        return {"id": row["id"]}
 
     @app.get("/feedback")
     def feedback_page():
@@ -582,6 +595,14 @@ def create_app(target: str | os.PathLike | None = None,
             **_yours(conn, user["id"], pos["id"]),
             "me": user_json(user, conn),
         }
+
+    @app.post("/api/puzzle/{position_id}/skip")
+    def skip(position_id: int, body: SkipIn, user=Depends(current_user), conn=Depends(get_conn)):
+        try:
+            service.skip_puzzle(conn, user, position_id, body.ticket)
+        except service.InvalidIssue as e:
+            raise HTTPException(409, str(e))
+        return {"ok": True}
 
     @app.post("/api/puzzle/{position_id}/attempt")
     def attempt(position_id: int, body: AttemptIn, user=Depends(current_user),

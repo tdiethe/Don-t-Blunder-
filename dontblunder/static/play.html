@@ -32,8 +32,13 @@
     <div class="board-wrap">
       <div id="board" class="board" aria-label="Chess board"></div>
       <div id="promo" class="promo" hidden></div>
+      <div id="overlay" class="board-overlay" hidden></div>
     </div>
-    <div id="clock" class="clock" hidden><div class="track"><div id="clock-bar"></div></div><span id="clock-text"></span></div>
+    <div class="clock-row">
+      <div id="clock" class="clock" hidden><div class="track"><div id="clock-bar"></div></div><span id="clock-text"></span></div>
+      <button id="pause" class="btn secondary pause" type="button" hidden title="Pause (Esc)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>Pause</button>
+    </div>
     <div class="settings">
       <label class="setting">Clock
         <select id="clock-mode">
@@ -76,6 +81,7 @@
   <script src="/static/board.js"></script>
   <script src="/static/sounds.js"></script>
   <script src="/static/account.js"></script>
+  <script src="/static/countdown.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/site.js"></script>
 </body>

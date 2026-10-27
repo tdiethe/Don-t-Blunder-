@@ -106,7 +106,11 @@ function setPuzzle(p) {
 async function start() {
   $("start").disabled = $("again").disabled = true;
   try {
-    const s = await api("/api/storm/start", {});
+    // The run (and the server's clock) starts as "Go!" shows.
+    board.set("8/8/8/8/8/8/8/8 w - - 0 1", []);
+    board.arrows([]);
+    $("turn").hidden = true;
+    const s = await Countdown.run($("overlay"), { onGo: () => api("/api/storm/start", {}) });
     run = s.run;
     show("running");
     $("flash").textContent = "";

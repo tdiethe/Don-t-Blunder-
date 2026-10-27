@@ -20,6 +20,11 @@ Remove them from `ADMINS` first.
 
 An **Admin** link appears in the header for admins.
 
+**Not working?** Open `/api/health`. `"admins"` counts the entries understood
+and `"admins_ignored"` the ones that weren't, e.g. a bare `tdiethe` instead of
+`lichess:tdiethe`. Ignored entries are also named in the Vercel logs. After
+changing `ADMINS`, redeploy and sign in again with that Lichess account.
+
 ## What's there
 
 * **Overview:**
@@ -54,4 +59,7 @@ An **Admin** link appears in the header for admins.
   * **Retry** a failed import, **Cancel** a waiting one, or **Start the worker
     now** (needs `GITHUB_DISPATCH_TOKEN`, see [import-games.md](import-games.md));
   * progress of the background lichess mining, per monthly file.
+* **Suggestions:** everything sent with the Suggestions links, new and done.
+  Optionally, also by email: see `RESEND_API_KEY` / `NOTIFY_EMAIL` in
+  [deploy-vercel.md](deploy-vercel.md).
 * **Log:** every admin action, who did it, and the reason.

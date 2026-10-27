@@ -77,12 +77,13 @@ function render(p) {
   }
   if (p.recent.length) {
     $("recent-section").hidden = false;
-    const result = (a) => a.timed_out ? ["fail", "time"] : a.outcome === "pass" ? ["pass", "safe"]
+    const result = (a) => a.outcome === "skip" ? ["skip", "paused"]
+      : a.timed_out ? ["fail", "time"] : a.outcome === "pass" ? ["pass", "safe"]
       : a.outcome === "partial" ? ["partial", "inaccurate"] : ["fail", "blunder"];
     $("recent").innerHTML = `<tr><td>Result</td><td>You</td><td>In the game</td><td class="num">Time</td><td></td></tr>` +
       p.recent.map((a) => {
         const [cls, label] = result(a);
-        return `<tr><td><span class="status ${cls === "pass" ? "done" : cls === "partial" ? "running" : "failed"}">${label}</span></td>` +
+        return `<tr><td><span class="status ${cls === "pass" ? "done" : cls === "partial" ? "running" : cls === "skip" ? "" : "failed"}">${label}</span></td>` +
           `<td>${esc(a.played || "–")}</td><td>${esc(a.blunder_san)}??</td>` +
           `<td class="num">${a.time_used.toFixed(1)} / ${Math.round(a.time_limit)} s</td>` +
           `<td>${a.game_url ? `<a href="${esc(a.game_url)}" target="_blank" rel="noopener">game</a>` : ""}</td></tr>`;
