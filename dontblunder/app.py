@@ -412,9 +412,9 @@ def create_app(target: str | os.PathLike | None = None,
         return admin.overview(conn)
 
     @app.get("/api/admin/puzzles")
-    def admin_puzzles(q: str = "", source: str = "", status: str = "", sort: str = "newest",
-                      offset: int = 0, me=Depends(admin_user), conn=Depends(get_conn)):
-        return admin.puzzles(conn, q, source, status, sort, offset)
+    def admin_puzzles(q: str = "", source: str = "", status: str = "", sort: str = "id",
+                      dir: str = "", offset: int = 0, me=Depends(admin_user), conn=Depends(get_conn)):
+        return admin.puzzles(conn, q, source, status, sort, dir, offset)
 
     @app.get("/api/admin/puzzles/{position_id}")
     def admin_puzzle(position_id: int, me=Depends(admin_user), conn=Depends(get_conn)):

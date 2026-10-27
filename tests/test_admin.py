@@ -72,7 +72,7 @@ def test_overview_and_puzzles(site):
     assert o["players"]["signed_in"] == 2 and o["activity"]["attempts_day"] == 3
     assert o["puzzles"]["unplayed"] == 47
 
-    listing = boss.get("/api/admin/puzzles?sort=attempts").json()
+    listing = boss.get("/api/admin/puzzles?sort=played").json()
     assert listing["total"] == 50 and len(listing["rows"]) == 50 and listing["sources"] == ["demo"]
     top = listing["rows"][0]
     assert top["attempts"] == 1 and top["pass_rate"] is not None and "elo" in top
@@ -174,3 +174,36 @@ def test_import_queue(site):
     assert r["started"] is False and not r["counts"]["worker_on_demand"]  # no token configured
     assert [e["action"] for e in boss.get("/api/admin/log").json()[:3]] == [
         "start_worker", "retry_import", "cancel_import"]
+
+
+def test_puzzle_list_sorts_by_every_column(site):
+    boss, conn = site["boss"], site["conn"]
+    # Give the puzzles varied stats so every column has something to order.
+    ids = [r["id"] for r in conn.execute("SELECT id FROM positions ORDER BY id")]
+    for i, pid in enumerate(ids):
+        attempts = i % 7
+        conn.execute(
+            """UPDATE positions SET mu = ?, sigma = ?, attempts = ?, passes = ?, disabled = ?,
+                   white = ?, source = ? WHERE id = ?""",
+            (20 + (i * 37) % 13, 2 + (i * 11) % 6, attempts, (i * 3) % (attempts + 1),
+             int(i % 9 == 0), f"p{(i * 29) % 50:02d}", "lichess" if i % 2 else "demo", pid))
+    conn.commit()
+    key = {
+        "id": lambda r: r["id"], "loss": lambda r: r["blunder_loss"], "rating": lambda r: r["elo"],
+        "sd": lambda r: r["sd"], "played": lambda r: r["attempts"], "source": lambda r: r["source"],
+        "status": lambda r: r["disabled"], "game": lambda r: (r["white"] or "").lower(),
+    }
+    for col, get in key.items():
+        for direction in ("asc", "desc"):
+            rows = boss.get(f"/api/admin/puzzles?sort={col}&dir={direction}").json()["rows"]
+            values = [get(r) for r in rows]
+            assert values == sorted(values, reverse=direction == "desc"), (col, direction)
+    for direction in ("asc", "desc"):
+        rates = [r["pass_rate"] for r in
+                 boss.get(f"/api/admin/puzzles?sort=safe&dir={direction}").json()["rows"]]
+        played = [x for x in rates if x is not None]
+        assert rates[len(played):] == [None] * (len(rates) - len(played))  # unplayed last, both ways
+        assert played == sorted(played, reverse=direction == "desc")
+    # Unknown columns fall back to newest first rather than erroring.
+    rows = boss.get("/api/admin/puzzles?sort=;drop table positions&dir=sideways").json()["rows"]
+    assert [r["id"] for r in rows] == sorted(ids, reverse=True)

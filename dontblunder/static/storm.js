@@ -196,7 +196,8 @@ function showSummary(sm) {
   $("missed").innerHTML = sm.missed.length
     ? `<h3>Your mistakes</h3><ol class="missed">` + sm.missed.map((m) =>
       `<li>#${m.n}: you played <b>${esc(m.played)}</b>, safe was <b>${esc(m.best)}</b>` +
-      (m.url ? ` · <a href="${esc(m.url)}" target="_blank" rel="noopener">game</a>` : "") + `</li>`).join("") + `</ol>`
+      (m.url ? ` · <a href="${esc(m.url)}" target="_blank" rel="noopener">game</a>` : "") +
+      ` · <a class="small" href="/feedback?puzzle=${encodeURIComponent(m.id)}">report a problem</a></li>`).join("") + `</ol>`
     : (sm.solved ? `<p>No mistakes. Clean run!</p>` : "");
   renderRecords(sm.records);
   show("done");

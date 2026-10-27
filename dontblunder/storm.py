@@ -186,7 +186,7 @@ def finish(conn: Connection, user: dict, run_id: str, now: float | None = None) 
 def summary(conn: Connection, user: dict, run: dict) -> dict:
     best = records(conn, user)
     mistakes = conn.execute(
-        """SELECT m.seq, m.uci, p.fen, p.game_url,
+        """SELECT m.seq, m.uci, p.id AS position_id, p.fen, p.game_url,
                   (SELECT san FROM position_moves WHERE position_id = m.position_id AND uci = m.uci) AS played,
                   (SELECT san FROM position_moves WHERE position_id = m.position_id
                    ORDER BY loss, win DESC LIMIT 1) AS best
@@ -197,7 +197,7 @@ def summary(conn: Connection, user: dict, run: dict) -> dict:
         "top_elo": round(trueskill.to_elo(run["top_mu"])) if run["top_mu"] is not None else None,
         "new_best": run["solved"] > best["previous_best"],
         "records": {k: best[k] for k in ("all_time", "today", "runs")},
-        "missed": [{"n": m["seq"] + 1, "fen": m["fen"], "played": m["played"],
+        "missed": [{"n": m["seq"] + 1, "id": m["position_id"], "fen": m["fen"], "played": m["played"],
                     "best": m["best"], "url": m["game_url"]} for m in mistakes],
     }
 

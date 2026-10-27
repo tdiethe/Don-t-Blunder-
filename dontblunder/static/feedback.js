@@ -11,6 +11,14 @@ try {
 } catch (_) {}
 if (from) $("back").href = from;
 
+// "Problem with this puzzle?" links pass the puzzle's number along.
+const puzzleId = new URLSearchParams(location.search).get("puzzle");
+if (puzzleId && /^\d+$/.test(puzzleId)) {
+  $("message").value = `Puzzle #${puzzleId}: `;
+  $("message").placeholder = "What's wrong with it? e.g. a better move the engine missed, a wrong position…";
+  from = `/puzzle/${puzzleId}`;  // recorded with the report, so admins can open the puzzle
+}
+
 $("feedback-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("feedback-error").hidden = true;

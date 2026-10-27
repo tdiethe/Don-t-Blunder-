@@ -79,8 +79,25 @@ async function overview() {
 
 // --- Puzzles ---------------------------------------------------------------
 
-const PUZZLE_SORTS = [["newest", "Newest"], ["rating", "Hardest (rating)"], ["easiest", "Easiest"],
-  ["attempts", "Most played"], ["hardest_rate", "Lowest success rate"], ["uncertain", "Least certain"]];
+// Sortable columns: [sort key, label, first direction, numeric?]. The server sorts
+// (the list is paged); clicking the current column flips its direction.
+const PUZZLE_COLUMNS = [["id", "#", "desc", true], ["loss", "Blunder", "desc"], ["game", "Game", "asc"],
+  ["source", "Source", "asc"], ["rating", "Rating", "desc", true], ["sd", "± (2σ)", "desc", true],
+  ["played", "Played", "desc", true], ["safe", "Safe", "asc", true], ["status", "Status", "desc"]];
+
+function sortHeader(name, params, columns) {
+  const cur = params.get("sort") || columns[0][0];
+  const curDir = params.get("dir") || columns.find((c) => c[0] === cur)?.[2] || "desc";
+  return `<tr class="sortable">${columns.map(([key, label, first, num]) => {
+    const active = key === cur;
+    const dir = active ? (curDir === "asc" ? "desc" : "asc") : first;
+    const p = new URLSearchParams(params);
+    p.set("sort", key); p.set("dir", dir); p.delete("offset");
+    const arrow = active ? (curDir === "asc" ? " ▲" : " ▼") : "";
+    return `<td class="${num ? "num" : ""}" aria-sort="${active ? (curDir === "asc" ? "ascending" : "descending") : "none"}">` +
+      `<a href="#${name}?${p}" title="Sort by ${esc(label)}">${esc(label)}${arrow}</a></td>`;
+  }).join("")}</tr>`;
+}
 
 async function puzzles(params) {
   const d = await api(`/api/admin/puzzles?${params}`);
@@ -91,19 +108,22 @@ async function puzzles(params) {
       <input name="q" placeholder="Puzzle id, player or game URL" value="${esc(params.get("q") || "")}">
       <select name="source">${opt([["", "All sources"], ...d.sources.map((s) => [s, s])], params.get("source") || "")}</select>
       <select name="status">${opt([["", "Any status"], ["active", "In play"], ["disabled", "Taken out"], ["unplayed", "Never played"]], params.get("status") || "")}</select>
-      <select name="sort">${opt(PUZZLE_SORTS, params.get("sort") || "newest")}</select>
+      <input type="hidden" name="sort" value="${esc(params.get("sort") || "")}">
+      <input type="hidden" name="dir" value="${esc(params.get("dir") || "")}">
       <button type="submit">Filter</button>
     </form>
-    <p class="small">${n(d.total)} puzzles${d.total > d.rows.length ? `, showing ${offset + 1}–${offset + d.rows.length}` : ""}</p>
+    <p class="small">${n(d.total)} puzzles${d.total > d.rows.length ? `, showing ${offset + 1}–${offset + d.rows.length}` : ""}.
+      Click a column heading to sort; click again to reverse.</p>
     <div class="panel board-table table-scroll"><table>
-      <tr><td class="num">#</td><td>Blunder</td><td>Game</td><td class="num">Rating</td><td class="num">Played</td><td class="num">Safe</td><td></td></tr>
+      ${sortHeader("puzzles", params, PUZZLE_COLUMNS)}
       ${d.rows.map((r) => `<tr class="${r.disabled ? "muted-row" : ""}">
         <td class="num"><a href="#puzzle/${r.id}">${r.id}</a></td>
         <td><a href="#puzzle/${r.id}">${esc(r.blunder_san)}??</a> <span class="small">−${Math.round(r.blunder_loss)}%</span></td>
-        <td class="small">${esc(r.white || "?")} – ${esc(r.black || "?")}<br>${esc(r.source)}</td>
-        <td class="num">${r.elo}<span class="small"> ±${2 * r.sd}</span></td>
+        <td class="small">${esc(r.white || "?")} – ${esc(r.black || "?")}</td>
+        <td class="small">${esc(r.source)}</td>
+        <td class="num">${r.elo}</td><td class="num small">±${2 * r.sd}</td>
         <td class="num">${r.attempts}</td><td class="num">${pct(r.pass_rate)}</td>
-        <td>${r.disabled ? '<span class="status failed">out</span>' : ""}</td></tr>`).join("")}
+        <td>${r.disabled ? '<span class="status failed">out</span>' : '<span class="small">in play</span>'}</td></tr>`).join("")}
     </table></div>
     ${pager("puzzles", params, offset, d.rows.length, d.total)}`;
 }
@@ -318,7 +338,9 @@ async function feedbackView(params) {
     <div class="tabs small-tabs">${[["new", `New (${d.new})`], ["done", `Done (${d.done})`], ["all", "All"]].map(([v, l]) =>
       `<a href="#feedback?status=${v}" class="tab${v === status ? " on" : ""}">${l}</a>`).join("")}</div>
     ${d.rows.map((f) => `<section class="panel section feedback-item">
-      <div class="admin-head"><span class="small">${ago(f.created_at)}${f.page ? ` · from <span class="mono">${esc(f.page)}</span>` : ""}
+      <div class="admin-head"><span class="small">${ago(f.created_at)}${f.page ? ` · from ${/^\/puzzle\/\d+$/.test(f.page)
+          ? `<a href="#puzzle/${f.page.split("/")[2]}">puzzle ${f.page.split("/")[2]}</a>`
+          : `<span class="mono">${esc(f.page)}</span>`}` : ""}
         · ${f.player ? `<a href="#user/${encodeURIComponent(f.player)}">${esc(f.name)}</a>` : "no player"}
         ${f.contact ? ` · reply to <b>${esc(f.contact)}</b>` : ""}</span>
         <button class="btn secondary" data-feedback="${f.id}" data-status="${f.status === "new" ? "done" : "new"}">
