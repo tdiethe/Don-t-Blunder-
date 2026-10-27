@@ -46,13 +46,35 @@
       </figure>
     </section>
 
+    <section class="how" id="how-to-play">
+      <h2>How to play</h2>
+      <ol>
+        <li><h3>Spot the trap</h3><p>You get a position from a real game. The player to move
+          blundered here: their next move threw the game away. It was usually the move that
+          looked natural.</p></li>
+        <li><h3>Play a safe move</h3><p>You don't need the best move: any move that keeps the
+          position is fine. Ask what your opponent is threatening, and what your move leaves
+          hanging.</p></li>
+        <li><h3>Mind the clock</h3><p>You get 5 to 45 seconds. Running out counts as a blunder,
+          just like in a game. You can pause, but that puzzle is set aside.</p></li>
+      </ol>
+      <dl class="verdicts">
+        <div><dt class="pass">Safe!</dt><dd>Within 10% win chance of the best move. Full credit.</dd></div>
+        <div><dt class="partial">Inaccurate</dt><dd>10–20% worse than the best move. Half credit.</dd></div>
+        <div><dt class="fail">Blunder??</dt><dd>Worse than that, or out of time.</dd></div>
+      </dl>
+      <p class="how-note">Your rating moves after every puzzle, and so does the puzzle's. The next
+        one is picked so you'll get about 6 in 10: hard enough to learn from. No account needed
+        to start.</p>
+    </section>
+
     <section class="how">
-      <h2>How it works</h2>
+      <h2>Under the hood</h2>
       <ol>
         <li><h3>Real blunders</h3><p>Positions are mined from analysed lichess games: moves that
           threw away 30%+ of the win chance. Stockfish checks every legal move, so any safe move
           counts, not just the engine's favourite.</p></li>
-        <li><h3>A clock</h3><p>Each position gets 5 to 45 seconds, like a real game, or pick a
+        <li><h3>Clock choices</h3><p>The clock varies by default, like a real game, or pick a
           fixed or adaptive clock. Slips under time pressure are what you're training out of.</p></li>
         <li><h3>Two-way ratings</h3><p>You and every position are rated against each other with
           TrueSkill, taking the time you had into account. Puzzles are picked to match your level.</p></li>

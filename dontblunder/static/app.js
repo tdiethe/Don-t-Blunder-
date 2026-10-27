@@ -162,7 +162,8 @@ async function countIn() {
   clearResult();
   blankBoard();
   $("pause").hidden = true;
-  $("prompt").innerHTML = `<h2>Get ready…</h2><p>A position where someone blundered. Find a move that doesn't.</p>`;
+  $("prompt").innerHTML = `<h2>Get ready…</h2><p>A position where someone blundered. Find a move that doesn't.</p>` +
+    `<p class="small">New here? <a href="/#how-to-play">How to play</a></p>`;
   const next = await Countdown.run($("overlay"), { onGo: fetchPuzzle });
   state = "playing";
   await loadNext(Promise.resolve(next));
