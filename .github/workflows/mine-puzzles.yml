@@ -111,7 +111,7 @@ jobs:
       FIRST: ${{ matrix.month == '' || matrix.month == fromJSON(needs.plan.outputs.jobs)[0] }}
       REMOVE_DEMO: ${{ github.event_name == 'schedule' || inputs.remove_demo }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
