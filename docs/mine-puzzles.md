@@ -29,7 +29,7 @@ The demo puzzles are removed automatically once there are 100+ real ones.
 bulk mode (below), mine from your own machine, or make the repo public: public
 repos get free Actions minutes and faster runners.
 
-**Rate and storage:** about 60 puzzles a minute per job, and about 4 KB per
+**Rate and storage:** about 120 puzzles a minute per job, and about 4 KB per
 puzzle in Postgres. Neon's free plan (0.5 GB) holds roughly 100,000 puzzles
 plus everything else. The admin overview shows the database size.
 
@@ -64,7 +64,7 @@ GitHub → **Actions** → **Mine lichess puzzles** → **Run workflow**:
 | parallel | 1 | Bulk mode: mine this many months at once (up to 4), one job each. Uses minutes × parallel Actions minutes |
 | remove_demo | ✓ | Delete the 50 synthetic demo puzzles once 100+ real ones exist |
 
-For example, to add about 30,000 puzzles in one go: minutes `240`, parallel
+For example, to add about 60,000 puzzles in one go: minutes `240`, parallel
 `2` (≈ 480 Actions minutes).
 
 The run's summary page shows puzzle counts. The log prints a progress line
