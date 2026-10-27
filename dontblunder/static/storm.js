@@ -28,11 +28,7 @@ const board = new Board($("board"), {
 });
 
 function setupBoard() {
-  let chosen = DEFAULT_PIECE_SET;
-  try { chosen = localStorage.getItem("dontblunder-pieces") || chosen; } catch (_) {}
-  board.setPieceImages((PIECE_SETS[chosen] || PIECE_SETS[DEFAULT_PIECE_SET]).images);
-  $("sound").checked = Sounds.enabled;
-  $("sound").onchange = () => { Sounds.enabled = $("sound").checked; };
+  board.setPieceImages(PIECE_SETS[chosenPieceSet()].images);  // chosen on /settings
 }
 
 async function api(path, body) {

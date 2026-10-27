@@ -252,6 +252,17 @@ MIGRATIONS = {
         "clock_mode TEXT",  # varied / adaptive / fixed seconds (NULL: before modes)
     ],
     "issues": ["clock_mode TEXT"],
+    "users": [
+        "public_id TEXT",  # random id for public pages (never the private users.id)
+        "leaderboard INTEGER NOT NULL DEFAULT 1",  # signed-in players can opt out
+        "display_name TEXT",  # chosen in Settings; see profiles.public_name
+    ],
+}
+
+# Indexes on migrated columns: created after MIGRATIONS has added them.
+POST_MIGRATION = {
+    "users_public_id": "CREATE UNIQUE INDEX IF NOT EXISTS users_public_id ON users(public_id)",
+    "users_mu": "CREATE INDEX IF NOT EXISTS users_mu ON users(mu)",
 }
 
 
@@ -333,7 +344,12 @@ class Connection:
                    WHERE table_schema = current_schema() AND table_name = %s""", (table,))}
             if any(col.split()[0] not in have for col in columns):
                 return False
-        return True
+        n = self.raw.execute(
+            """SELECT COUNT(*) AS n FROM pg_indexes
+               WHERE schemaname = current_schema() AND indexname = ANY(%s)""",
+            (list(POST_MIGRATION),),
+        ).fetchone()["n"]
+        return n == len(POST_MIGRATION)
 
     def init_schema(self) -> None:
         script = SCHEMA.replace("{pk}", PK[self.dialect])
@@ -348,6 +364,8 @@ class Connection:
                 for table, columns in MIGRATIONS.items():
                     for col in columns:
                         self.raw.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col}")
+                for sql in POST_MIGRATION.values():
+                    self.raw.execute(sql)
             return
         else:
             self.raw.executescript(script)
@@ -356,6 +374,8 @@ class Connection:
                 for col in columns:
                     if col.split()[0] not in have:
                         self.raw.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+            for sql in POST_MIGRATION.values():
+                self.raw.execute(sql)
         self.commit()
 
 

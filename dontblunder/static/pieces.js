@@ -23,3 +23,10 @@ window.PIECE_SETS = {
   unicode: { name: "Unicode glyphs", images: null },
 };
 window.DEFAULT_PIECE_SET = "cburnett";
+
+// The player's chosen set (a per-device preference, changed on /settings).
+window.chosenPieceSet = () => {
+  let key = DEFAULT_PIECE_SET;
+  try { key = localStorage.getItem("dontblunder-pieces") || key; } catch (_) {}
+  return PIECE_SETS[key] ? key : DEFAULT_PIECE_SET;
+};
