@@ -33,7 +33,20 @@ with real puzzles from a browser, run the **Mine lichess puzzles** GitHub
 Action: see [docs/mine-puzzles.md](docs/mine-puzzles.md). `ingest` also accepts
 URLs, streaming e.g. a lichess monthly dump without saving it to disk.
 
-The site has an entry page at `/` and the trainer at `/play`. Players can play as
+The site has an entry page at `/`, the rated trainer at `/play` and Puzzle Storm
+at `/storm`.
+
+* **Rated play** (`/play`): one position at a time on a clock: varied (5–45 s,
+  the default, and what teaches the time model most), fixed (10/15/30 s), or
+  adaptive (each clock set so your predicted pass chance is ~60%). All are rated:
+  ratings are defined at a 15 s reference clock, and the model accounts for the
+  time you had.
+* **Puzzle Storm** (`/storm`): 3 minutes, positions getting harder with each
+  solve, −10 s per mistake and +5 s per 5 in a row. Only positions with few
+  safe moves are used. The server keeps the clock. Unrated, with personal bests;
+  positions seen in a storm are kept out of rated play.
+
+Players can play as
 guests or sign in with Lichess (always on), Google or Chess.com (on when
 configured): see [docs/sign-in.md](docs/sign-in.md). Signed-in players can import
 their Lichess or Chess.com games at `/import` and then practise on just those:
@@ -149,9 +162,10 @@ puzzle performance = d_q + noise
 
 Natural next steps: a per-user γ_u ("fast vs deep thinkers") and a per-puzzle
 γ_q (hanging-piece positions don't benefit from time; deep calculation does).
-Each is just another weighted team member. Choosing each puzzle's clock to
-target a pass probability (`timemodel.pass_probability`) and a rated storm
-mode would also fit, since ratings are now pinned to the 15s reference.
+Each is just another weighted team member. The adaptive clock already chooses
+each puzzle's time from `timemodel.pass_probability`. Storm could become rated
+too, since ratings are pinned to the 15s reference; it's unrated for now, as on
+lichess, because pressure rises within a run.
 
 ## Layout
 
@@ -164,6 +178,7 @@ dontblunder/
   ingest.py      PGN streaming → blunder candidates → verified puzzles
   fetch.py       lichess / chess.com public API downloads
   imports.py     players' game imports: queue, background worker, "your games"
+  storm.py       Puzzle Storm runs: ramping difficulty, server-side clock
   service.py     puzzle selection + attempt scoring
   db.py          SQLite schema
   app.py         FastAPI JSON API
@@ -174,7 +189,9 @@ tests/
 API: `GET /api/puzzle/next[?pool=mine]` (gives `ticket` and `time_limit`),
 `POST /api/puzzle/{id}/attempt {"ticket": …, "uci": "e2e4" | null, "time_used": 7.2}`,
 `GET /api/me`, `GET /api/stats`, `GET /api/model` (current γ),
-`GET|POST /api/imports`. The legal-move list is sent with each puzzle,
+`GET|POST /api/imports`, `GET /api/storm`, `POST /api/storm/start`,
+`POST /api/storm/{run}/move {"position_id": …, "uci": …}`, `POST /api/storm/{run}/end`.
+`/api/puzzle/next` also takes `clock=varied|adaptive|10|15|30`. The legal-move list is sent with each puzzle,
 but the evaluations are only revealed after you've answered.
 
 ## Ideas / next steps

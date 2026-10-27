@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Puzzle Storm · Don't Blunder??</title>
+  <meta name="description" content="Three minutes. Find safe moves as fast as you can; it gets harder as you go.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="play storm">
+    <section class="board-col">
+    <div id="turn" class="turn" hidden><span id="turn-dot" class="turn-dot"></span><span id="turn-text"></span></div>
+    <div class="board-wrap" id="board-wrap">
+      <div id="board" class="board" aria-label="Chess board"></div>
+      <div id="promo" class="promo" hidden></div>
+    </div>
+    <div class="settings">
+      <label class="setting"><input type="checkbox" id="sound"> Sound</label>
+    </div>
+    </section>
+
+    <aside class="panel">
+      <section id="intro">
+        <h1 class="storm-title">Puzzle Storm</h1>
+        <p>Find a move that doesn't blunder, as many times as you can before the clock runs out.</p>
+        <ul class="rules" id="rules"></ul>
+        <p class="small">Storm is unrated: it's for speed. Positions you see here won't come up
+          again in rated play.</p>
+        <div id="records" class="records"></div>
+        <div class="buttons"><button id="start">Start →</button></div>
+      </section>
+
+      <section id="running" hidden>
+        <div class="storm-clock"><span id="storm-time" class="mono">3:00</span><span id="storm-delta" class="delta-pop"></span></div>
+        <div class="storm-stats">
+          <div><b id="score" class="mono">0</b> solved</div>
+          <div><b id="streak" class="mono">0</b> in a row</div>
+        </div>
+        <div class="combo" aria-hidden="true"><div id="combo-bar"></div></div>
+        <p id="combo-text" class="small"></p>
+        <p id="flash" class="flash" aria-live="polite"></p>
+        <button id="stop" class="linkish" type="button">End run</button>
+      </section>
+
+      <section id="done" hidden>
+        <h2 class="storm-title">Time!</h2>
+        <p id="new-best" class="notice" hidden>New personal best!</p>
+        <div class="storm-score"><b id="final" class="mono">0</b> solved</div>
+        <div id="final-stats" class="storm-stats"></div>
+        <div id="missed"></div>
+        <div class="buttons"><button id="again">Play again →</button>
+          <a class="btn secondary" href="/play">Rated puzzles</a></div>
+      </section>
+    </aside>
+  </main>
+
+  <footer>
+    <p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+  </footer>
+
+  <script src="/static/pieces.js"></script>
+  <script src="/static/board.js"></script>
+  <script src="/static/sounds.js"></script>
+  <script src="/static/account.js"></script>
+  <script src="/static/storm.js"></script>
+</body>
+</html>

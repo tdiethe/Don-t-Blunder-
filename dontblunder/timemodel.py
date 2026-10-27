@@ -55,6 +55,44 @@ def sample_time_limit(rng: random.Random | None = None) -> int:
     return round(math.exp(rng.uniform(math.log(T_MIN), math.log(T_MAX))))
 
 
+# Clock modes for rated play. Ratings stay comparable across them because they're
+# all defined at T_REF; only "varied" (and, across players, the others) teach gamma.
+FIXED_CLOCKS = (10, 15, 30)
+ADAPTIVE_TARGET = 0.6  # predicted pass chance the adaptive clock aims for
+CLOCK_MODES = ("varied", "adaptive") + tuple(str(t) for t in FIXED_CLOCKS)
+
+
+def adaptive_time_limit(user: Rating, puzzle: Rating, gamma: Rating,
+                        target: float = ADAPTIVE_TARGET) -> int:
+    """The clock (whole seconds in [T_MIN, T_MAX]) giving ``target`` pass chance.
+
+    Pass chance rises with time while gamma > 0, so a bisection on log-time
+    finds it; outside the range the nearest end is used."""
+    if gamma.mu <= 0:
+        return round(T_REF)
+    lo, hi = math.log(T_MIN), math.log(T_MAX)
+    if pass_probability(user, puzzle, gamma, T_MIN) >= target:
+        return round(T_MIN)
+    if pass_probability(user, puzzle, gamma, T_MAX) <= target:
+        return round(T_MAX)
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if pass_probability(user, puzzle, gamma, math.exp(mid)) < target:
+            lo = mid
+        else:
+            hi = mid
+    return round(math.exp(hi))
+
+
+def time_limit_for(mode: str, user: Rating, puzzle: Rating, gamma: Rating,
+                   rng: random.Random | None = None) -> int:
+    if mode == "adaptive":
+        return adaptive_time_limit(user, puzzle, gamma)
+    if mode in CLOCK_MODES and mode != "varied":
+        return int(mode)
+    return sample_time_limit(rng)
+
+
 def scoring_time(outcome: Outcome, time_limit: float, time_used: float) -> float:
     if outcome is Outcome.PASS:
         return max(min(time_used, time_limit), PASS_TIME_FLOOR)

@@ -78,7 +78,8 @@ def sign_in(conn: Connection, provider: str, profile: Profile, current: dict | N
 def delete_user(conn: Connection, user_id: str) -> None:
     """Erase a user and everything tied to them. Puzzle ratings they moved stay
     (those belong to the positions and say nothing about who played them)."""
-    for table in ("sessions", "identities", "issues", "attempts", "imports", "user_positions"):
+    for table in ("sessions", "identities", "issues", "attempts", "imports", "user_positions",
+                  "storm_moves", "storm_runs"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
     conn.commit()
