@@ -7,7 +7,8 @@
 # repository secret DATABASE_URL: see docs/mine-puzzles.md.
 #
 # Cost: this repo is private, so Actions minutes count against the account's
-# allowance (2,000 min/month on the free plan). ~30 min/day ≈ 900 min/month.
+# allowance (2,000 min/month on the free plan). ~27 min/day ≈ 800 min/month.
+# A bulk run uses minutes × parallel.
 name: Mine lichess puzzles
 
 on:
@@ -27,6 +28,10 @@ on:
         description: "Optional: specific months, e.g. '2026-09 2026-08' (default: newest unfinished)"
         required: false
         default: ""
+      parallel:
+        description: "Bulk mode: mine this many months at once, one job each (1-4; multiplies the minutes used)"
+        required: true
+        default: "1"
       remove_demo:
         description: "Remove the synthetic demo puzzles once there are 100+ real ones"
         type: boolean
@@ -41,15 +46,19 @@ permissions:
   contents: read
 
 jobs:
-  mine:
+  # Checks the inputs and splits the work: one job normally, or with "parallel"
+  # one job per month (months have separate checkpoints, so they can't clash).
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 5
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       MINUTES: ${{ inputs.minutes || '25' }}
       DEPTH: ${{ inputs.depth || '12' }}
       MONTHS: ${{ inputs.months || '' }}
-      REMOVE_DEMO: ${{ github.event_name == 'schedule' || inputs.remove_demo }}
+      PARALLEL: ${{ inputs.parallel || '1' }}
+    outputs:
+      jobs: ${{ steps.split.outputs.jobs }}
     steps:
       - name: Check inputs and secret
         run: |
@@ -57,27 +66,64 @@ jobs:
             echo "::error::Add a repository secret named DATABASE_URL (Settings → Secrets and variables → Actions). See docs/mine-puzzles.md."
             exit 1
           fi
-          for v in "$MINUTES" "$DEPTH"; do
-            [[ "$v" =~ ^[0-9]+$ ]] || { echo "::error::minutes and depth must be whole numbers"; exit 1; }
+          for v in "$MINUTES" "$DEPTH" "$PARALLEL"; do
+            [[ "$v" =~ ^[0-9]+$ ]] || { echo "::error::minutes, depth and parallel must be whole numbers"; exit 1; }
           done
           [ "$MINUTES" -le 340 ] || { echo "::error::minutes must be at most 340"; exit 1; }
+          [ "$PARALLEL" -ge 1 ] && [ "$PARALLEL" -le 4 ] || { echo "::error::parallel must be 1 to 4"; exit 1; }
           for m in $MONTHS; do
             [[ "$m" =~ ^20[0-9]{2}-(0[1-9]|1[0-2])$ ]] || { echo "::error::months must look like 2026-09"; exit 1; }
           done
 
+      - name: Split the work
+        id: split
+        run: |
+          if [ "$PARALLEL" -eq 1 ]; then
+            echo 'jobs=[""]' >> "$GITHUB_OUTPUT"  # one job: the newest unfinished month(s)
+            exit 0
+          fi
+          months="$MONTHS"
+          if [ -z "$months" ]; then  # the newest published months
+            for i in $(seq 1 $((PARALLEL + 1))); do
+              m=$(date -u -d "$(date -u +%Y-%m-15) -$i month" +%Y-%m)
+              curl -sfI -o /dev/null "https://database.lichess.org/standard/lichess_db_standard_rated_$m.pgn.zst" \
+                && months="$months $m"
+            done
+          fi
+          jobs=$(printf '%s\n' $months | head -n "$PARALLEL" | jq -R . | jq -sc .)
+          echo "Months: $jobs"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+
+  mine:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        month: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    name: mine ${{ matrix.month || 'newest' }}
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      MINUTES: ${{ inputs.minutes || '25' }}
+      DEPTH: ${{ inputs.depth || '12' }}
+      MONTHS: ${{ matrix.month || inputs.months || '' }}
+      FIRST: ${{ matrix.month == '' || matrix.month == fromJSON(needs.plan.outputs.jobs)[0] }}
+      REMOVE_DEMO: ${{ github.event_name == 'schedule' || inputs.remove_demo }}
+    steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install Stockfish and the app
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q stockfish
-          pip install -q -e '.[lichess-db]'
+      - uses: ./.github/actions/stockfish
+
+      - name: Install the app
+        run: pip install -q -e '.[lichess-db]'
 
       - name: Import players' games first
+        if: ${{ env.FIRST == 'true' }}
         run: python -m dontblunder process-imports --minutes 10 --workers "$(nproc)"
 
       - name: Mine puzzles
@@ -86,7 +132,7 @@ jobs:
             --workers "$(nproc)" --progress-every 60 ${MONTHS:+--months $MONTHS}
 
       - name: Remove demo puzzles
-        if: ${{ env.REMOVE_DEMO == 'true' }}
+        if: ${{ env.REMOVE_DEMO == 'true' && env.FIRST == 'true' }}
         run: |
           real=$(python -m dontblunder stats --source lichess)
           if [ "$real" -ge 100 ]; then

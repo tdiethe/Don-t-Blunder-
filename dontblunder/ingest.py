@@ -75,6 +75,40 @@ def is_url(path: str | Path) -> bool:
     return str(path).startswith(("http://", "https://"))
 
 
+class TruncatedDownload(IOError):
+    """The server closed the connection before sending the whole file."""
+
+
+class CheckedDownload(io.RawIOBase):
+    """An HTTP response that raises TruncatedDownload instead of ending quietly.
+
+    Python's http.client returns a plain end-of-file when a server hangs up
+    early, even with bytes still owed under Content-Length. Long, slow
+    downloads (a lichess month streamed for hours) do get cut off, and without
+    this check a cut-off month would look finished."""
+
+    def __init__(self, response):
+        self.response = response
+        length = response.headers.get("Content-Length")
+        self.expected = int(length) if length and length.isdigit() else None
+        self.received = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        n = self.response.readinto(buffer)
+        self.received += n
+        if n == 0 and len(buffer) and self.expected is not None and self.received < self.expected:
+            raise TruncatedDownload(
+                f"connection closed after {self.received:,} of {self.expected:,} bytes")
+        return n
+
+    def close(self) -> None:
+        self.response.close()
+        super().close()
+
+
 def open_text(path: str | Path) -> TextIO:
     """Open a PGN file or http(s) URL as text, decompressing .zst/.bz2/.gz.
 
@@ -89,9 +123,9 @@ def open_text(path: str | Path) -> TextIO:
 
         url = str(path)
         name = urllib.parse.urlparse(url).path
-        raw = urllib.request.urlopen(
+        raw = CheckedDownload(urllib.request.urlopen(
             urllib.request.Request(url, headers={"User-Agent": USER_AGENT}), timeout=120
-        )
+        ))
     else:
         name = str(path)
         raw = Path(path).open("rb")

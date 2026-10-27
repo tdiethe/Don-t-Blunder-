@@ -71,6 +71,7 @@ def test_overview_and_puzzles(site):
     assert o["puzzles"]["by_source"] == [{"source": "demo", "n": 50, "active": 50}]
     assert o["players"]["signed_in"] == 2 and o["activity"]["attempts_day"] == 3
     assert o["puzzles"]["unplayed"] == 47
+    assert o["storage"]["bytes"] > 0 and o["storage"]["per_puzzle"] > 0
 
     listing = boss.get("/api/admin/puzzles?sort=played").json()
     assert listing["total"] == 50 and len(listing["rows"]) == 50 and listing["sources"] == ["demo"]

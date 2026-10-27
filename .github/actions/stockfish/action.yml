@@ -1,0 +1,31 @@
+# Installs Stockfish from the official release (a few seconds), checked against
+# a pinned SHA-256. Falls back to Ubuntu's package if that fails: apt works but
+# its mirror has been slow (13 minutes for this one package).
+name: Install Stockfish
+description: Puts a stockfish binary on PATH and sets STOCKFISH_PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Stockfish
+      shell: bash
+      env:
+        URL: https://github.com/official-stockfish/Stockfish/releases/download/sf_17.1/stockfish-ubuntu-x86-64-avx2.tar
+        SHA256: 09e953222dbe80aaea5c33dab265413b295cb8376418445c877708c61e31987d
+        BIN: stockfish/stockfish-ubuntu-x86-64-avx2
+      run: |
+        dir="$RUNNER_TEMP/stockfish"
+        mkdir -p "$dir"
+        if curl -sSfL --retry 3 -o "$dir/sf.tar" "$URL" \
+            && echo "$SHA256  $dir/sf.tar" | sha256sum -c --quiet \
+            && tar xf "$dir/sf.tar" -C "$dir" "$BIN" \
+            && printf 'uci\nquit\n' | "$dir/$BIN" | grep -q '^uciok'; then
+          path="$dir/$BIN"
+        else
+          echo "::warning::Stockfish release download failed; installing Ubuntu's package (slow)"
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends stockfish
+          path=$(command -v stockfish || echo /usr/games/stockfish)
+        fi
+        rm -f "$dir/sf.tar"
+        echo "STOCKFISH_PATH=$path" >> "$GITHUB_ENV"
+        printf 'uci\nquit\n' | "$path" | grep -m1 '^id name'

@@ -34,6 +34,7 @@ function flash(msg) {
   $("flash").hidden = !msg;
 }
 
+const mb = (bytes) => `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`;
 function stat(value, label) { return `<div><b class="mono">${value}</b>${label}</div>`; }
 
 function route() {
@@ -56,7 +57,8 @@ async function overview() {
     <section class="panel section"><h2>Puzzles</h2>
       <div class="stat-row">${stat(n(p.total), "puzzles")}${stat(n(p.active), "in play")}
         ${stat(n(p.disabled), "taken out")}${stat(n(p.unplayed), "never played")}
-        ${stat(n(p.settled), "rating settled")}${stat(pct(p.pass_rate), "of attempts safe")}</div>
+        ${stat(n(p.settled), "rating settled")}${stat(pct(p.pass_rate), "of attempts safe")}
+        ${stat(mb(o.storage.bytes), "database size")}</div>
       <table><tr><td>Source</td><td class="num">Puzzles</td><td class="num">In play</td></tr>
         ${p.by_source.map((s) => `<tr><td><a href="#puzzles?source=${encodeURIComponent(s.source)}">${esc(s.source)}</a></td>
           <td class="num">${n(s.n)}</td><td class="num">${n(s.active)}</td></tr>`).join("")}</table>
