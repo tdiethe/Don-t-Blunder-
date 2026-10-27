@@ -4,7 +4,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from dontblunder import accounts, db, profiles
+from dontblunder import accounts, db, profiles, trueskill
 from dontblunder.app import create_app
 from dontblunder.auth import Profile
 from dontblunder.puzzles_json import DEMO_PUZZLES, load_puzzles
@@ -50,11 +50,21 @@ def names(board):
     return [(e["name"], e["value"]) for e in board["entries"]]
 
 
+def score(mu, sigma=3.0):
+    """The leaderboard score: the conservative rating mu - 3 sigma, in rating points."""
+    return round(trueskill.to_elo(mu - 3 * sigma))
+
+
+ALICE, GINA = score(30.0), score(28.0)
+
+
 def test_rating_board_has_only_signed_in_opted_in_players(site):
     conn, people = site
     alice = people["alice"][1]
     board = alice.get("/api/leaderboard?board=rating").json()
-    assert names(board) == [("alice", 1740), ("Gina S.", 1644)]  # Google: first name + initial
+    assert names(board) == [("alice", ALICE), ("Gina S.", GINA)]  # Google: first name + initial
+    top = board["entries"][0]
+    assert (top["elo"], top["sd"]) == (1740, round(3 * trueskill.ELO_PER_MU)) and board["k"] == 3
     assert board["entries"][0]["you"] and not board["entries"][1]["you"]
     assert board["min_attempts"] == profiles.MIN_RATED
 
@@ -73,7 +83,7 @@ def test_your_rank_beyond_the_top(site):
     conn, people = site
     gina_id = people["gina"][0]
     board = profiles.rating_board(conn, accounts.get_user(conn, gina_id), top=1)
-    assert names(board) == [("alice", 1740)] and board["you"]["rank"] == 2
+    assert names(board) == [("alice", ALICE)] and board["you"]["rank"] == 2
 
 
 def test_public_profiles_hide_private_things(site):
@@ -110,11 +120,11 @@ def test_settings(site):
     r = alice.post("/api/settings", json={"display_name": "  Alice   the  Great "})
     assert r.status_code == 200 and r.json()["name"] == "Alice the Great"
     assert alice.get("/api/me").json()["user"]["name"] == "Alice the Great"
-    assert names(alice.get("/api/leaderboard").json())[0] == ("Alice the Great", 1740)
+    assert names(alice.get("/api/leaderboard").json())[0] == ("Alice the Great", ALICE)
     assert alice.post("/api/settings", json={"display_name": ""}).json()["name"] == "alice"
 
     alice.post("/api/settings", json={"leaderboard": False})
-    assert names(alice.get("/api/leaderboard").json()) == [("Gina S.", 1644)]
+    assert names(alice.get("/api/leaderboard").json()) == [("Gina S.", GINA)]
     assert "ranks" not in alice.get("/api/profile").json()
     assert alice.post("/api/settings", json={"leaderboard": True}).json()["leaderboard"]
 
@@ -150,7 +160,7 @@ def test_delete_my_data_removes_you_from_leaderboards(site):
     alice = people["alice"][1]
     alice.post("/account/delete")
     gina = people["gina"][1]
-    assert names(gina.get("/api/leaderboard").json()) == [("Gina S.", 1644)]
+    assert names(gina.get("/api/leaderboard").json()) == [("Gina S.", GINA)]
     assert names(gina.get("/api/leaderboard?board=storm").json()) == [("Gina S.", 15)]
 
 
@@ -177,3 +187,16 @@ def test_history_window_and_shrinking_uncertainty(db_target):
     assert profiles.rating_history(conn, accounts.new_user(conn)["id"]) == (
         [], {"peak": None, "lowest": None})
     conn.close()
+
+
+def test_rating_board_ranks_by_the_conservative_rating(site):
+    """A lucky newcomer (high mu, high sigma) ranks below a proven player."""
+    conn, people = site
+    lucky = accounts.sign_in(conn, "lichess", Profile("l1", "lucky"), None)
+    conn.execute("UPDATE users SET mu = 34, sigma = 6, attempts = 10 WHERE id = ?", (lucky,))
+    conn.commit()
+    board = people["alice"][1].get("/api/leaderboard").json()
+    assert names(board) == [("alice", ALICE), ("Gina S.", GINA), ("lucky", score(34, 6))]
+    assert board["entries"][2]["elo"] > board["entries"][0]["elo"]  # higher rating, ranked lower
+    prof = people["alice"][1].get("/api/profile").json()
+    assert prof["rating"]["score"] == ALICE and prof["rating"]["k"] == 3

@@ -11,12 +11,45 @@ function state() {
            period: ["all", "week", "day"].includes(period) ? period : "all" };
 }
 
-function row(e, board) {
-  const value = board === "rating" ? `${e.value}${e.provisional ? "?" : ""}` : e.value;
-  const extra = board === "rating" ? `${e.attempts} puzzles` : `${e.runs} run${e.runs === 1 ? "" : "s"}`;
+// The rating range bar: rating ± 3σ on a scale shared by every row. Its left end
+// is the leaderboard score.
+function rangeBar(e, scale) {
+  const pos = (v) => `${((100 * (v - scale.lo)) / (scale.hi - scale.lo)).toFixed(1)}%`;
+  const hiEnd = e.elo + (e.elo - e.value);
+  return `<div class="range" role="img" aria-label="Rating ${e.elo}, range ${e.value} to ${hiEnd}">` +
+    `<span class="span" style="left:${pos(e.value)};right:calc(100% - ${pos(hiEnd)})"></span>` +
+    `<span class="score-tick" style="left:${pos(e.value)}"></span>` +
+    `<span class="dot" style="left:${pos(e.elo)}"></span></div>`;
+}
+
+function row(e, board, scale) {
+  const name = `<a href="/player/${encodeURIComponent(e.player)}">${esc(e.name)}</a>` +
+    (e.you ? ` <span class="small">(you)</span>` : "");
+  if (board === "storm") {
+    return `<tr class="${e.you ? "you" : ""}"><td class="num rank">${e.rank}</td><td>${name}</td>` +
+      `<td class="num value">${e.value}</td><td class="num small">${e.runs} run${e.runs === 1 ? "" : "s"}</td></tr>`;
+  }
   return `<tr class="${e.you ? "you" : ""}"><td class="num rank">${e.rank}</td>` +
-    `<td><a href="/player/${encodeURIComponent(e.player)}">${esc(e.name)}</a>${e.you ? " <span class=\"small\">(you)</span>" : ""}</td>` +
-    `<td class="num value">${value}</td><td class="num small">${extra}</td></tr>`;
+    `<td>${name}<div class="small mono sum">${e.elo} − 3×${e.sd}</div></td>` +
+    `<td class="num value">${e.value}</td>` +
+    `<td class="range-cell">${rangeBar(e, scale)}</td>` +
+    `<td class="num small">${e.attempts} puzzles</td></tr>`;
+}
+
+function explain(data) {
+  const e = data.entries[0];
+  const example = e
+    ? `<p class="small">For example, ${esc(e.name)} is rated ${e.elo} with σ = ${e.sd}, so their score is
+       ${e.elo} − 3 × ${e.sd} = <b>${e.value}</b>.</p>` : "";
+  return `<h2>How the ranking works</h2>
+    <p>Every rating comes with an uncertainty, <b>σ</b>: how sure the rating system (TrueSkill) is
+      about it. The leaderboard ranks by a cautious score, <b>rating − 3σ</b>: a level you're
+      almost certainly (99.9%) above. New players have a large σ, so their score starts low and
+      climbs as their rating settles. A lucky streak can't put you on top; being consistently good
+      does.</p>${example}
+    <p class="small legend"><span class="range demo"><span class="span" style="left:10%;right:10%"></span>` +
+    `<span class="score-tick" style="left:10%"></span><span class="dot" style="left:50%"></span></span>
+      dot: rating · bar: rating ± 3σ · left end: score</p>`;
 }
 
 async function load() {
@@ -30,12 +63,22 @@ async function load() {
   }
   const data = await (await fetch(`/api/leaderboard?board=${board}&period=${period}`)).json();
   $("note").textContent = board === "rating"
-    ? `Signed-in players with at least ${data.min_attempts} rated puzzles. “?” means the rating is still settling.`
+    ? `Signed-in players with at least ${data.min_attempts} rated puzzles.`
     : "Best Storm score per signed-in player.";
+  $("explain").hidden = board !== "rating";
+  if (board === "rating") $("explain").innerHTML = explain(data);
+  const all = data.entries.concat(data.you ? [data.you] : []);
+  const scale = { lo: Math.min(...all.map((e) => e.value ?? 0)),
+                  hi: Math.max(...all.map((e) => (e.elo ?? 0) * 2 - (e.value ?? 0))) };
+  if (!(scale.hi > scale.lo)) scale.hi = scale.lo + 1;
+  const cols = board === "rating" ? 5 : 4;
+  $("board").className = board;
   $("board").innerHTML = data.entries.length
-    ? `<tr><td class="num">#</td><td>Player</td><td class="num">${board === "rating" ? "Rating" : "Best"}</td><td></td></tr>` +
-      data.entries.map((e) => row(e, board)).join("") +
-      (data.you ? `<tr class="gap"><td colspan="4">…</td></tr>` + row(data.you, board) : "")
+    ? (board === "rating"
+      ? `<tr><td class="num">#</td><td>Player</td><td class="num">Score</td><td class="range-cell">Rating ± 3σ</td><td></td></tr>`
+      : `<tr><td class="num">#</td><td>Player</td><td class="num">Best</td><td></td></tr>`) +
+      data.entries.map((e) => row(e, board, scale)).join("") +
+      (data.you ? `<tr class="gap"><td colspan="${cols}">…</td></tr>` + row(data.you, board, scale) : "")
     : "";
   $("empty").hidden = data.entries.length > 0;
   $("empty").textContent = board === "rating"

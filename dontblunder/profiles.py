@@ -23,6 +23,10 @@ from . import storm, trueskill
 from .db import Connection
 
 MIN_RATED = 10  # rated attempts before appearing on the rating leaderboard
+# The rating leaderboard ranks by TrueSkill's conservative estimate mu - K*sigma:
+# a rating the player is ~99.9% likely to be above. You climb by being good
+# *and* by the model becoming sure of it, so a lucky streak alone doesn't top it.
+CONSERVATIVE_K = 3
 PROVISIONAL_SIGMA = 4.0  # matches the "?" shown next to ratings
 TOP = 50
 PERIODS = {"all": None, "week": 7 * 86400, "day": 86400}
@@ -88,8 +92,9 @@ def _entries(conn: Connection, rows: list[dict], value_key: str, me: dict | None
             "rank": rank, "name": public_name(r, ids[r["id"]]),
             "player": r["public_id"] or ensure_public_id(conn, r["id"]),
             "value": r[value_key], "you": bool(me and me["id"] == r["id"]),
-            **({"provisional": r["sigma"] > PROVISIONAL_SIGMA, "attempts": r["attempts"]}
-               if value_key == "elo" else {"runs": r["runs"]}),
+            **({"elo": r["elo"], "sd": r["sd"], "attempts": r["attempts"],
+                "provisional": r["sigma"] > PROVISIONAL_SIGMA}
+               if value_key == "score" else {"runs": r["runs"]}),
         })
     return out
 
@@ -97,16 +102,23 @@ def _entries(conn: Connection, rows: list[dict], value_key: str, me: dict | None
 def rating_board(conn: Connection, me: dict | None = None, top: int = TOP) -> dict:
     rows = conn.execute(
         f"""SELECT * FROM users WHERE id IN ({PUBLIC_USERS}) AND attempts >= ?
-            ORDER BY mu DESC, attempts DESC""", (MIN_RATED,)).fetchall()
+            ORDER BY mu - ? * sigma DESC, attempts DESC""", (MIN_RATED, CONSERVATIVE_K)).fetchall()
     for r in rows:
-        r["elo"] = round(trueskill.to_elo(r["mu"]))
-    entries = _entries(conn, rows[:top], "elo", me)
+        r.update(rating_numbers(r["mu"], r["sigma"]))
+    entries = _entries(conn, rows[:top], "score", me)
     you = None
     if me:
         mine = next((i for i, r in enumerate(rows) if r["id"] == me["id"]), None)
         if mine is not None and mine >= top:
-            you = _entries(conn, [rows[mine]], "elo", me, mine + 1)[0]
-    return {"entries": entries, "you": you, "total": len(rows), "min_attempts": MIN_RATED}
+            you = _entries(conn, [rows[mine]], "score", me, mine + 1)[0]
+    return {"entries": entries, "you": you, "total": len(rows), "min_attempts": MIN_RATED,
+            "k": CONSERVATIVE_K}
+
+
+def rating_numbers(mu: float, sigma: float) -> dict:
+    """Rating, its uncertainty and the leaderboard score, in rating points."""
+    return {"elo": round(trueskill.to_elo(mu)), "sd": round(sigma * trueskill.ELO_PER_MU),
+            "score": round(trueskill.to_elo(mu - CONSERVATIVE_K * sigma))}
 
 
 def storm_board(conn: Connection, period: str = "all", me: dict | None = None,
@@ -148,7 +160,9 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
         "signed_in": bool(ids),
         "since": str(user["created_at"])[:10],
         "rating": {"elo": rating.elo, "provisional": user["sigma"] > PROVISIONAL_SIGMA,
-                   "sigma_elo": round(user["sigma"] * trueskill.ELO_PER_MU)},
+                   "sigma_elo": round(user["sigma"] * trueskill.ELO_PER_MU),
+                   "score": rating_numbers(user["mu"], user["sigma"])["score"],
+                   "k": CONSERVATIVE_K},
         "attempts": user["attempts"], "passes": user["passes"],
         "history": history,  # [{n, elo, sd}]: rating and its uncertainty after n puzzles
         **extremes,

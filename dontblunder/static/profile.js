@@ -29,7 +29,7 @@ function drawChart(el, points) {
   const elos = points.map((p) => p.elo);
   const now = points[points.length - 1];
   // Fit the rating line plus today's band; the early, wider band is clipped.
-  let lo = Math.min(...elos) - 2 * now.sd, hi = Math.max(...elos) + 2 * now.sd;
+  let lo = Math.min(...elos) - 3 * now.sd, hi = Math.max(...elos) + 2 * now.sd;
   if (hi - lo < 200) { const mid = (hi + lo) / 2; lo = mid - 100; hi = mid + 100; }
   const n0 = points[0].n, n1 = Math.max(now.n, n0 + 1);
   const x = (n) => m.l + ((n - n0) * (w - m.l - m.r)) / (n1 - n0);
@@ -38,6 +38,7 @@ function drawChart(el, points) {
   const band = points.map((p) => xy(p, p.elo + 2 * p.sd)).concat(
     points.slice().reverse().map((p) => xy(p, p.elo - 2 * p.sd))).join(" ");
   const line = points.map((p) => xy(p, p.elo)).join(" ");
+  const score = points.map((p) => xy(p, p.elo - 3 * p.sd)).join(" ");  // the leaderboard score
   const step = [50, 100, 200, 250, 500].find((s) => (hi - lo) / s <= 5) || 1000;
   let grid = "";
   for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
@@ -50,7 +51,7 @@ function drawChart(el, points) {
     `<defs><clipPath id="plot"><rect x="${m.l}" y="${m.t}" width="${w - m.l - m.r}" height="${h - m.t - m.b}"/></clipPath></defs>` +
     grid +
     `<g clip-path="url(#plot)"><polygon points="${band}" class="band"/>` +
-    `<polyline points="${line}" class="line"/></g>` +
+    `<polyline points="${score}" class="score"/><polyline points="${line}" class="line"/></g>` +
     `<text x="${m.l}" y="${h - 6}">${n0 ? `puzzle ${n0}` : "start"}</text>` +
     `<text x="${w - m.r}" y="${h - 6}" text-anchor="end">puzzle ${now.n}</text>` +
     `<g class="cursor" hidden><line class="cursor-line" y1="${m.t}" y2="${h - m.b}"/><circle r="4"/></g>` +
@@ -67,7 +68,8 @@ function drawChart(el, points) {
     cur.querySelector("line").setAttribute("x2", x(p.n));
     cur.querySelector("circle").setAttribute("cx", x(p.n));
     cur.querySelector("circle").setAttribute("cy", y(p.elo));
-    tip.innerHTML = `${p.n ? `After puzzle ${p.n}` : "Start"}: <b>${p.elo}</b>, 95% sure it's ${p.elo - 2 * p.sd}–${p.elo + 2 * p.sd}`;
+    tip.innerHTML = `${p.n ? `After puzzle ${p.n}` : "Start"}: <b>${p.elo}</b>, 95% sure it's ` +
+      `${p.elo - 2 * p.sd}–${p.elo + 2 * p.sd}; leaderboard score ${p.elo - 3 * p.sd}`;
   };
   svg.addEventListener("pointermove", show);
   svg.addEventListener("pointerdown", show);
@@ -79,6 +81,7 @@ function chartSection(p) {
   const shrunk = first.sd ? Math.round(100 * (1 - now.sd / first.sd)) : 0;
   $("chart-stats").innerHTML =
     stat(`${now.elo}`, "now") +
+    stat(p.rating.score, `leaderboard score <span class="small">(${now.elo} − 3×${now.sd})</span>`) +
     stat(p.peak, "peak") + stat(p.lowest, "lowest") +
     stat(`±${2 * now.sd}`, `95% range${first.n === 0 && shrunk > 0 ? ` <span class="small">(was ±${2 * first.sd}: ${shrunk}% narrower)</span>` : ""}`);
   drawChart($("chart"), pts);
