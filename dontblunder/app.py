@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (accounts, admin, auth, db, feedback, imports, profiles, security, service,
+from . import (accounts, admin, auth, clubs, db, feedback, imports, profiles, security, service,
                storm, timemodel, trueskill)
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
@@ -36,6 +36,7 @@ OAUTH_COOKIE = "dboauth"  # provider|state|PKCE verifier|next, during sign-in
 YEAR = 365 * 86400
 NEW_GUESTS_PER_HOUR = 60  # per network: plenty for a chess club, not for a script
 FEEDBACK_PER_HOUR = 5
+CLUB_CODES_PER_HOUR = 30  # wrong invite codes tried, per network (right ones are free)
 BLOCKED = "This account has been blocked. If you think that's a mistake, contact us (see the privacy page)."
 
 
@@ -76,6 +77,19 @@ class BlockIn(BaseModel):
 class PuzzleAdminIn(BaseModel):
     disabled: bool
     reason: str = ""
+
+
+class ClubIn(BaseModel):
+    name: str | None = None
+    new_code: bool = False
+
+
+class ClubJoinIn(BaseModel):
+    code: str
+
+
+class ClubMemberIn(BaseModel):
+    player: str
 
 
 class SettingsIn(BaseModel):
@@ -504,11 +518,113 @@ def create_app(target: str | os.PathLike | None = None,
         return FileResponse(STATIC / "admin.html")
 
     @app.get("/api/leaderboard")
-    def leaderboard(board: str = "rating", period: str = "all", user=Depends(optional_user),
-                    conn=Depends(get_conn)):
+    def leaderboard(board: str = "rating", period: str = "all", club: str = "",
+                    user=Depends(optional_user), conn=Depends(get_conn)):
+        info = None
+        if club:
+            try:
+                info = clubs.member_of(conn, club, user["id"]) if user else None
+            except clubs.NotFound:
+                info = None
+            if info is None:
+                raise HTTPException(404, "No such club, or you're not a member.")
+        club_id = info["id"] if info else None
         if board == "storm":
-            return profiles.storm_board(conn, period if period in profiles.PERIODS else "all", user)
-        return profiles.rating_board(conn, user)
+            out = profiles.storm_board(conn, period if period in profiles.PERIODS else "all", user,
+                                       club_id=club_id)
+        else:
+            out = profiles.rating_board(conn, user, club_id=club_id)
+        out["club"] = {"id": info["id"], "name": info["name"]} if info else None
+        return out
+
+    # --- Clubs ----------------------------------------------------------------
+
+    def club_player(user, conn):
+        """Clubs are for signed-in players who aren't blocked."""
+        if not user or not accounts.identities(conn, user["id"]):
+            raise HTTPException(403, "Sign in to start or join a club.")
+        if user["blocked_at"] is not None:
+            raise HTTPException(403, BLOCKED)
+        return user
+
+    def club_call(fn, *args):
+        try:
+            return fn(*args)
+        except clubs.NotFound as e:
+            raise HTTPException(404, str(e))
+        except clubs.ClubError as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/api/clubs")
+    def my_clubs(user=Depends(optional_user), conn=Depends(get_conn)):
+        signed_in = bool(user and accounts.identities(conn, user["id"]))
+        return {"signed_in": signed_in, "clubs": clubs.mine(conn, user["id"]) if signed_in else [],
+                "max_owned": clubs.MAX_OWNED}
+
+    @app.post("/api/clubs")
+    def create_club(body: ClubIn, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = club_player(user, conn)
+        club_id = club_call(clubs.create, conn, user["id"], body.name or "")
+        return clubs.detail(conn, user["id"], club_id)
+
+    def with_code(request: Request, conn, fn, *args):
+        """Look up an invite code. Only wrong codes count towards the limit, so a
+        whole club joining from the same wifi is fine but guessing isn't."""
+        key = f"club-code:{security.client_key(request)}"
+        if security.blocked(conn, key, CLUB_CODES_PER_HOUR, 3600):
+            raise HTTPException(429, "Too many wrong invite codes. Please wait a while.")
+        try:
+            return club_call(fn, *args)
+        except HTTPException as e:
+            if e.status_code == 404:
+                security.allow(conn, key, CLUB_CODES_PER_HOUR, 3600)
+            raise
+
+    @app.get("/api/clubs/invite/{code}")
+    def club_invite(code: str, request: Request, user=Depends(optional_user), conn=Depends(get_conn)):
+        return with_code(request, conn, clubs.preview, conn, code, user["id"] if user else None)
+
+    @app.post("/api/clubs/join")
+    def join_club(body: ClubJoinIn, request: Request, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = club_player(user, conn)
+        club_id = with_code(request, conn, clubs.join, conn, user["id"], body.code)
+        return clubs.detail(conn, user["id"], club_id)
+
+    @app.get("/api/clubs/{club_id}")
+    def club_detail(club_id: str, user=Depends(optional_user), conn=Depends(get_conn)):
+        if not user:
+            raise HTTPException(404, "No such club, or you're not a member.")
+        return club_call(clubs.detail, conn, user["id"], club_id)
+
+    @app.post("/api/clubs/{club_id}")
+    def update_club(club_id: str, body: ClubIn, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = club_player(user, conn)
+        if body.name is not None:
+            club_call(clubs.rename, conn, user["id"], club_id, body.name)
+        if body.new_code:
+            club_call(clubs.reset_code, conn, user["id"], club_id)
+        return club_call(clubs.detail, conn, user["id"], club_id)
+
+    @app.post("/api/clubs/{club_id}/leave")
+    def leave_club(club_id: str, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = club_player(user, conn)
+        club_call(clubs.leave, conn, user["id"], club_id)
+        return {"ok": True}
+
+    @app.post("/api/clubs/{club_id}/remove")
+    def remove_club_member(club_id: str, body: ClubMemberIn, user=Depends(optional_user),
+                           conn=Depends(get_conn)):
+        user = club_player(user, conn)
+        row = conn.execute("SELECT id FROM users WHERE public_id = ?", (body.player,)).fetchone()
+        if row:
+            club_call(clubs.remove_member, conn, user["id"], club_id, row["id"])
+        return club_call(clubs.detail, conn, user["id"], club_id)
+
+    @app.post("/api/clubs/{club_id}/delete")
+    def delete_club(club_id: str, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = club_player(user, conn)
+        club_call(clubs.delete, conn, user["id"], club_id)
+        return {"ok": True}
 
     @app.get("/api/profile")
     def my_profile(user=Depends(current_user), conn=Depends(get_conn)):
@@ -661,6 +777,14 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/leaderboard")
     def leaderboard_page():
         return FileResponse(STATIC / "leaderboard.html")
+
+    @app.get("/clubs")
+    def clubs_page():
+        return FileResponse(STATIC / "clubs.html")
+
+    @app.get("/join/{code}")
+    def club_join_page(code: str):
+        return FileResponse(STATIC / "clubs.html")  # the page reads the code from its URL
 
     @app.get("/settings")
     def settings_page():

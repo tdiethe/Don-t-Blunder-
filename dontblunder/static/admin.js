@@ -66,7 +66,8 @@ async function overview() {
     <div class="two-col">
       <section class="panel section"><h2>Players</h2>
         <div class="stat-row compact">${stat(n(u.total), "players")}${stat(n(u.signed_in), "signed in")}
-          ${stat(n(u.active_week), "active this week")}${stat(n(u.blocked), `<a href="#users?status=blocked">blocked</a>`)}</div>
+          ${stat(n(u.active_week), "active this week")}${stat(n(u.blocked), `<a href="#users?status=blocked">blocked</a>`)}
+          ${stat(n(u.clubs), "clubs")}${stat(n(u.in_clubs), "in a club")}</div>
       </section>
       <section class="panel section"><h2>Activity</h2>
         <div class="stat-row compact">${stat(n(a.attempts_day), "puzzles today")}${stat(n(a.attempts_week), "this week")}

@@ -99,10 +99,24 @@ def _entries(conn: Connection, rows: list[dict], value_key: str, me: dict | None
     return out
 
 
-def rating_board(conn: Connection, me: dict | None = None, top: int = TOP) -> dict:
+# A club's members appear on its boards even if they've opted out of public ones:
+# joining is opting in. Blocked players never appear.
+CLUB_USERS = ("SELECT m.user_id FROM club_members m JOIN users b ON b.id = m.user_id "
+              "WHERE m.club_id = ? AND b.blocked_at IS NULL")
+
+
+def _population(club_id: str | None) -> tuple[str, tuple]:
+    return (CLUB_USERS, (club_id,)) if club_id else (PUBLIC_USERS, ())
+
+
+def rating_board(conn: Connection, me: dict | None = None, top: int = TOP,
+                 club_id: str | None = None) -> dict:
+    who, args = _population(club_id)
+    min_rated = 1 if club_id else MIN_RATED  # a club wants to see everyone who's played
     rows = conn.execute(
-        f"""SELECT * FROM users WHERE id IN ({PUBLIC_USERS}) AND attempts >= ?
-            ORDER BY mu - ? * sigma DESC, attempts DESC""", (MIN_RATED, CONSERVATIVE_K)).fetchall()
+        f"""SELECT * FROM users WHERE id IN ({who}) AND attempts >= ?
+            ORDER BY mu - ? * sigma DESC, attempts DESC""",
+        (*args, min_rated, CONSERVATIVE_K)).fetchall()
     for r in rows:
         r.update(rating_numbers(r["mu"], r["sigma"]))
     entries = _entries(conn, rows[:top], "score", me)
@@ -111,7 +125,7 @@ def rating_board(conn: Connection, me: dict | None = None, top: int = TOP) -> di
         mine = next((i for i, r in enumerate(rows) if r["id"] == me["id"]), None)
         if mine is not None and mine >= top:
             you = _entries(conn, [rows[mine]], "score", me, mine + 1)[0]
-    return {"entries": entries, "you": you, "total": len(rows), "min_attempts": MIN_RATED,
+    return {"entries": entries, "you": you, "total": len(rows), "min_attempts": min_rated,
             "k": CONSERVATIVE_K}
 
 
@@ -122,7 +136,8 @@ def rating_numbers(mu: float, sigma: float) -> dict:
 
 
 def storm_board(conn: Connection, period: str = "all", me: dict | None = None,
-                top: int = TOP, now: float | None = None) -> dict:
+                top: int = TOP, now: float | None = None, club_id: str | None = None) -> dict:
+    who, args = _population(club_id)
     since = PERIODS.get(period, None)
     cutoff = (now or time.time()) - since if since else 0.0
     rows = conn.execute(
@@ -130,8 +145,8 @@ def storm_board(conn: Connection, period: str = "all", me: dict | None = None,
                 SELECT user_id, MAX(solved) AS best, COUNT(*) AS runs FROM storm_runs
                 WHERE ended_at IS NOT NULL AND started_at >= ? GROUP BY user_id
             ) b ON b.user_id = u.id
-            WHERE u.id IN ({PUBLIC_USERS}) AND b.best > 0
-            ORDER BY b.best DESC, b.runs ASC""", (cutoff,)).fetchall()
+            WHERE u.id IN ({who}) AND b.best > 0
+            ORDER BY b.best DESC, b.runs ASC""", (cutoff, *args)).fetchall()
     entries = _entries(conn, rows[:top], "best", me)
     you = None
     if me:

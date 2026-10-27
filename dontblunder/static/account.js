@@ -26,7 +26,7 @@ const Account = {
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const here = (href) => (location.pathname === href ? ' aria-current="page"' : "");
     let html = `<nav class="modes">` +
-      [["/play", "Puzzles"], ["/storm", "Storm"], ["/leaderboard", "Leaderboard"]]
+      [["/play", "Puzzles"], ["/storm", "Storm"], ["/leaderboard", "Leaderboard"], ["/clubs", "Clubs"]]
         .map(([href, label]) => `<a href="${href}"${here(href)}>${label}</a>`).join("") +
       `</nav>`;
     if (me) {

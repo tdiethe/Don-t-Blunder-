@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Clubs · Don't Blunder??</title>
+  <meta name="description" content="Private leaderboards for your chess club or friends.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="page clubs-page">
+    <h1>Clubs</h1>
+    <p class="lede">A private leaderboard for your chess club, school or friends. Start a club,
+      share its invite link, and see who blunders least.</p>
+
+    <section id="invite" class="panel section invite" hidden aria-live="polite"></section>
+
+    <div id="need-sign-in" class="notice" hidden>
+      <p>Clubs are for signed-in players, so your rating follows you. It's free and only reads
+        your public profile.</p>
+      <div id="sign-in-buttons" class="cta"></div>
+    </div>
+
+    <div id="signed-in" hidden>
+      <section class="section">
+        <h2>Your clubs</h2>
+        <div id="club-list" class="club-list"></div>
+        <p id="no-clubs" class="small" hidden>You're not in any clubs yet. Start one below, or
+          ask your club for its invite link.</p>
+      </section>
+
+      <div class="two-col">
+        <form id="create-form" class="panel section">
+          <h2>Start a club</h2>
+          <label class="field" for="club-name">Club name</label>
+          <div class="inline"><input id="club-name" maxlength="40" required minlength="3"
+              placeholder="e.g. Hackney Chess Club" autocomplete="off"><button type="submit">Create</button></div>
+          <p class="small">You'll get an invite link to share. Anyone with it can join.</p>
+          <p id="create-msg" class="small" aria-live="polite"></p>
+        </form>
+        <form id="join-form" class="panel section">
+          <h2>Join a club</h2>
+          <label class="field" for="join-code">Invite code</label>
+          <div class="inline"><input id="join-code" maxlength="80" required placeholder="ABCD-2345"
+              autocomplete="off" autocapitalize="characters"><button type="submit">Join</button></div>
+          <p class="small">Or just open the invite link you were sent.</p>
+          <p id="join-msg" class="small" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+
+    <p class="small">Club leaderboards show every member who has played, even if they've chosen
+      not to appear on the public leaderboard: joining a club means its members can see your
+      name, rating and Storm scores. You can leave any time.</p>
+  </main>
+
+  <footer>
+    <p class="site-links"><a href="/feedback">Suggestions</a><a href="/donate" data-donate hidden>Donate</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
+  </footer>
+  <script src="/static/account.js"></script>
+  <script src="/static/clubs.js"></script>
+  <script src="/static/site.js"></script>
+</body>
+</html>

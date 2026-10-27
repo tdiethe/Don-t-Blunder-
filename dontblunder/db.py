@@ -249,6 +249,24 @@ CREATE TABLE IF NOT EXISTS admin_log (
     at       DOUBLE PRECISION NOT NULL      -- unix seconds
 );
 
+-- Clubs: private leaderboards. Players join with the club's invite code.
+CREATE TABLE IF NOT EXISTS clubs (
+    id          TEXT PRIMARY KEY,           -- random, used in URLs
+    name        TEXT NOT NULL,
+    invite_code TEXT NOT NULL UNIQUE,
+    created_by  TEXT NOT NULL,              -- users.id (no FK: ownership can move)
+    created_at  DOUBLE PRECISION NOT NULL   -- unix seconds
+);
+
+CREATE TABLE IF NOT EXISTS club_members (
+    club_id   TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+    user_id   TEXT NOT NULL REFERENCES users(id),
+    role      TEXT NOT NULL DEFAULT 'member',  -- owner / member
+    joined_at DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (club_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS club_members_user ON club_members(user_id);
+
 -- Progress of long ingestion runs, so they can resume.
 CREATE TABLE IF NOT EXISTS ingest_runs (
     source_file   TEXT PRIMARY KEY,
@@ -260,7 +278,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 """
 
 TABLES = ["positions", "position_moves", "users", "attempts", "issues", "model_params",
-          "ingest_runs", "identities", "sessions", "imports", "user_positions", "storm_runs", "storm_moves", "admin_log", "feedback", "rate_limits"]
+          "ingest_runs", "identities", "sessions", "imports", "user_positions", "storm_runs", "storm_moves", "admin_log", "feedback", "rate_limits", "clubs", "club_members"]
 
 # Postgres advisory-lock key for one-off setup (schema, demo seeding), so app
 # instances cold-starting together don't run DDL concurrently and deadlock.

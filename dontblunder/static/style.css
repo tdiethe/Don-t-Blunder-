@@ -470,3 +470,24 @@ footer { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
 .reliability .diag { stroke: var(--muted); stroke-dasharray: 4 4; }
 .reliability .dot { fill: var(--accent); fill-opacity: .75; stroke: var(--panel); stroke-width: 1.5; }
 .reliability .err { stroke: var(--accent); stroke-width: 2; opacity: .5; }
+
+/* --- Clubs --- */
+.scope { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: -6px 0 14px; }
+.scope label { font-weight: 600; }
+.scope select { font: 500 1rem var(--font-body); color: var(--fg); background: var(--panel);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; max-width: 100%; }
+.club-list { display: grid; gap: 12px; }
+.club { padding: 14px 16px; }
+.club-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.club-head h3 { font: 700 1.15rem var(--font-display); margin: 0 0 2px; }
+.club details { margin-top: 10px; }
+.club summary { cursor: pointer; font-weight: 600; }
+.club-body h4 { font: 600 0.95rem var(--font-body); margin: 16px 0 6px; }
+.club-body .inline input { min-width: 0; }
+.club-body .manage { margin-top: 10px; }
+.members li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.members .linkish { margin-left: auto; color: var(--fail); }
+.invite { border-left: 3px solid var(--accent); }
+.invite h2 { font: 800 1.6rem var(--font-display); margin: 0 0 4px; }
+.invite p { margin: 0 0 10px; }
+.clubs-page .two-col { margin-bottom: 16px; }
