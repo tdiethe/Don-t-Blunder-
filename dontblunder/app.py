@@ -778,6 +778,10 @@ def create_app(target: str | os.PathLike | None = None,
     def leaderboard_page():
         return FileResponse(STATIC / "leaderboard.html")
 
+    @app.get("/about")
+    def about_page():
+        return FileResponse(STATIC / "about.html")
+
     @app.get("/clubs")
     def clubs_page():
         return FileResponse(STATIC / "clubs.html")
