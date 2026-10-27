@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import random
+import statistics
 import time
 import uuid
 from dataclasses import dataclass
@@ -12,10 +14,15 @@ from .db import Connection
 from .grading import DEFAULT_THRESHOLDS, Outcome, Thresholds, classify, outcome_for
 from .trueskill import Rating
 
-# Serve puzzles a little below the user's level: ~60% success keeps people
-# motivated, while still being informative for both ratings.
-TARGET_OFFSET = 0.35 * trueskill.BETA
-CANDIDATE_POOL = 60
+# Puzzle choice (see pick_puzzle). Players stay motivated at about a 60% success
+# rate, so most picks aim for that predicted pass chance, at the clock the puzzle
+# will actually get. Some picks instead go where an attempt teaches the rating
+# system most (uncertain puzzles and players), but only among fair matches.
+TARGET_PASS = 0.6
+FIT_WIDTH = 0.12  # how sharply "match" picks prefer a predicted pass chance near the target
+EXPLORE = 0.2  # share of picks made for information
+EXPLORE_RANGE = (0.35, 0.85)  # ...among puzzles with a predicted pass chance in this range
+CANDIDATE_POOL = 120
 
 
 @dataclass
@@ -37,13 +44,30 @@ class AttemptResult:
 
 
 def pick_puzzle(
-    conn: Connection, user: dict, rng: random.Random | None = None, mine: bool = False
+    conn: Connection, user: dict, rng: random.Random | None = None, mine: bool = False,
+    clock_for=None, explore: float = EXPLORE,
 ) -> dict | None:
-    """Choose an unseen position, weighted by TrueSkill match quality.
+    """Choose an unseen position for ``user``.
+
+    ``clock_for(position) -> seconds`` is the clock the position would get (so
+    predictions include the time model); default: the reference clock.
+    The result carries ``_pick``: how it was chosen ("match", "explore" or
+    "replay") and its predicted pass chance.
+
+    * match (1 - ``explore`` of picks): weighted towards a predicted pass chance
+      of TARGET_PASS.
+    * explore: weighted by expected information (timemodel.expected_information),
+      among puzzles with a predicted pass chance within EXPLORE_RANGE.
 
     ``mine``: only positions from the user's own imported games."""
     rng = rng or random.Random()
-    target = Rating(user["mu"] - TARGET_OFFSET, user["sigma"])
+    clock_for = clock_for or (lambda pos: timemodel.T_REF)
+    me, gamma = Rating(user["mu"], user["sigma"]), get_gamma(conn)
+    # Shortlist around the puzzle rating that gives TARGET_PASS at the reference
+    # clock for a typical puzzle uncertainty; the exact scoring happens below.
+    typical = Rating(trueskill.MU, trueskill.SIGMA / 2)
+    c, _, eps = timemodel._match_terms(me, typical, gamma, timemodel.T_REF)
+    centre = me.mu - (eps + _inv_cdf(TARGET_PASS)) * c  # solves pass_probability = TARGET_PASS
     only_mine = ("AND p.id IN (SELECT position_id FROM user_positions WHERE user_id = ?)"
                  if mine else "")
     extra = (user["id"],) if mine else ()
@@ -53,12 +77,12 @@ def pick_puzzle(
             WHERE disabled = 0 AND id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?)
               AND id NOT IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
             ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
-        (user["id"], user["id"], *extra, target.mu, CANDIDATE_POOL),
+        (user["id"], user["id"], *extra, centre, CANDIDATE_POOL),
     ).fetchall()
     if not rows:
         # Everything seen: replay (unrated) the least recently attempted, else one
         # only seen in a storm.
-        return conn.execute(
+        pos = conn.execute(
             f"""SELECT p.* FROM positions p JOIN attempts a ON a.position_id = p.id
                 WHERE a.user_id = ? AND p.disabled = 0 {only_mine}
                 GROUP BY p.id ORDER BY MAX(a.id) LIMIT 1""",
@@ -70,8 +94,28 @@ def pick_puzzle(
                 ORDER BY RANDOM() LIMIT 1""",
             (user["id"], *extra),
         ).fetchone()
-    weights = [trueskill.match_quality(target, Rating(r["mu"], r["sigma"])) ** 2 for r in rows]
-    return rng.choices(rows, weights=weights, k=1)[0]
+        if pos:
+            pos["_pick"] = {"how": "replay", "p": None}
+        return pos
+
+    scored = []
+    for r in rows:
+        puzzle, seconds = Rating(r["mu"], r["sigma"]), clock_for(r)
+        p = timemodel.pass_probability(me, puzzle, gamma, seconds)
+        scored.append((r, p, timemodel.expected_information(me, puzzle, gamma, seconds)))
+    fair = [x for x in scored if EXPLORE_RANGE[0] <= x[1] <= EXPLORE_RANGE[1]]
+    if fair and rng.random() < explore:
+        how, choices, weights = "explore", fair, [info for _, _, info in fair]
+    else:
+        how, choices = "match", scored
+        weights = [math.exp(-0.5 * ((p - TARGET_PASS) / FIT_WIDTH) ** 2) + 1e-12 for _, p, _ in scored]
+    pos, p, _ = rng.choices(choices, weights=weights, k=1)[0]
+    pos["_pick"] = {"how": how, "p": round(p, 3)}
+    return pos
+
+
+def _inv_cdf(p: float) -> float:
+    return statistics.NormalDist().inv_cdf(p)
 
 
 def legal_moves(conn: Connection, position_id: int) -> list[str]:
@@ -114,19 +158,29 @@ def issue_puzzle(
 
     ``clock``: one of timemodel.CLOCK_MODES (varied, adaptive, or fixed seconds)."""
     rng = rng or random.Random()
-    pos = pick_puzzle(conn, user, rng, mine=mine)
-    if pos is None:
-        return None
     if clock not in timemodel.CLOCK_MODES:
         clock = "varied"
-    limit = timemodel.time_limit_for(
-        clock, Rating(user["mu"], user["sigma"]), Rating(pos["mu"], pos["sigma"]),
-        get_gamma(conn), rng)
-    issue = {"id": uuid.uuid4().hex, "time_limit": limit, "clock_mode": clock}
+    # Decide the clock first (per puzzle for adaptive), so the choice of puzzle
+    # can account for the time the player will have.
+    me, gamma = Rating(user["mu"], user["sigma"]), get_gamma(conn)
+    if clock == "adaptive":
+        def clock_for(pos):
+            return timemodel.adaptive_time_limit(me, Rating(pos["mu"], pos["sigma"]), gamma)
+    else:
+        seconds = timemodel.time_limit_for(clock, me, me, gamma, rng)  # varied: drawn once
+
+        def clock_for(pos):
+            return seconds
+    pos = pick_puzzle(conn, user, rng, mine=mine, clock_for=clock_for)
+    if pos is None:
+        return None
+    limit = clock_for(pos)
+    issue = {"id": uuid.uuid4().hex, "time_limit": limit, "clock_mode": clock,
+             "selection": pos["_pick"]["how"], "predicted_pass": pos["_pick"]["p"]}
     conn.execute(
-        """INSERT INTO issues (id, user_id, position_id, time_limit, issued_at, clock_mode)
-           VALUES (?,?,?,?,?,?)""",
-        (issue["id"], user["id"], pos["id"], limit, now or time.time(), clock),
+        """INSERT INTO issues (id, user_id, position_id, time_limit, issued_at, clock_mode, selection)
+           VALUES (?,?,?,?,?,?,?)""",
+        (issue["id"], user["id"], pos["id"], limit, now or time.time(), clock, issue["selection"]),
     )
     conn.commit()
     return pos, issue
@@ -239,8 +293,8 @@ def submit_attempt(
                pos_mu_before, pos_sigma_before, pos_mu_after, pos_sigma_after,
                time_limit, time_used, timed_out, time_weight,
                gamma_mu_before, gamma_sigma_before, gamma_mu_after, gamma_sigma_after,
-               clock_mode)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               clock_mode, selection)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             user["id"], position_id, uci or "", move["loss"] if move else 100.0,
             outcome.value, int(rated),
@@ -248,7 +302,7 @@ def submit_attempt(
             puzzle_before.mu, puzzle_before.sigma, puzzle_after.mu, puzzle_after.sigma,
             limit, time_used, int(timed_out), x,
             gamma_before.mu, gamma_before.sigma, gamma_after.mu, gamma_after.sigma,
-            issue["clock_mode"],
+            issue["clock_mode"], issue["selection"],
         ),
     )
     conn.commit()

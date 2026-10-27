@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import math
 import os
 import statistics
 import time
 
-from . import imports, profiles, trueskill
+from . import imports, profiles, service, timemodel, trueskill
 from .db import Connection
 from .grading import classify
 
@@ -431,6 +432,83 @@ def start_worker(conn: Connection, admin: dict) -> bool:
     _log(conn, admin, "start_worker", "imports", "started" if started else "not configured or failed")
     conn.commit()
     return started
+
+
+# ---------------------------------------------------------------------------
+# Model calibration
+
+CALIBRATION_BINS = 10
+CALIBRATION_LIMIT = 20000  # most recent rated attempts considered
+
+
+def _wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% interval for a success rate of k out of n."""
+    if n == 0:
+        return 0.0, 1.0
+    p = k / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return max(centre - half, 0.0), min(centre + half, 1.0)
+
+
+def calibration(conn: Connection, days: float | None = None) -> dict:
+    """Are predicted pass chances right? Each rated attempt's prediction is
+    recomputed from the ratings, γ and clock stored *before* its outcome, exactly
+    as the model saw them, so this is an honest out-of-sample check."""
+    where, params = ["rated = 1", "outcome <> 'skip'", "gamma_mu_before IS NOT NULL",
+                     "time_limit IS NOT NULL", "pos_mu_before IS NOT NULL"], []
+    if days:
+        where.append("created_at >= ?")
+        params.append(_since(conn, days * 86400))
+    rows = conn.execute(
+        f"""SELECT outcome, time_limit, clock_mode, selection,
+                   user_mu_before, user_sigma_before, pos_mu_before, pos_sigma_before,
+                   gamma_mu_before, gamma_sigma_before
+            FROM attempts WHERE {" AND ".join(where)} ORDER BY id DESC LIMIT ?""",
+        params + [CALIBRATION_LIMIT]).fetchall()
+    points = []
+    for r in rows:
+        p = timemodel.pass_probability(
+            trueskill.Rating(r["user_mu_before"], r["user_sigma_before"]),
+            trueskill.Rating(r["pos_mu_before"], r["pos_sigma_before"]),
+            trueskill.Rating(r["gamma_mu_before"], r["gamma_sigma_before"]), r["time_limit"])
+        points.append((p, r["outcome"] == "pass", r["clock_mode"] or "varied", r["selection"] or "before"))
+    n = len(points)
+
+    def summary(pts) -> dict:
+        k = len(pts)
+        if not k:
+            return {"n": 0}
+        passes = sum(y for _, y, *_ in pts)
+        return {"n": k, "predicted": round(sum(p for p, *_ in pts) / k, 3),
+                "observed": round(passes / k, 3),
+                "interval": [round(v, 3) for v in _wilson(passes, k)]}
+
+    bins = []
+    for b in range(CALIBRATION_BINS):
+        lo, hi = b / CALIBRATION_BINS, (b + 1) / CALIBRATION_BINS
+        pts = [x for x in points if lo <= x[0] < hi or (b == CALIBRATION_BINS - 1 and x[0] == 1.0)]
+        bins.append({"from": lo, "to": hi, **summary(pts)})
+    out = {"n": n, "target": service.TARGET_PASS, "bins": bins, "overall": summary(points),
+           "by_clock": {}, "by_selection": {}}
+    if n:
+        eps = 1e-6
+        rate = sum(y for _, y, *_ in points) / n
+        brier = sum((p - y) ** 2 for p, y, *_ in points) / n
+        brier_base = sum((rate - y) ** 2 for _, y, *_ in points) / n
+        out["metrics"] = {
+            "brier": round(brier, 4),
+            # 1 = perfect, 0 = no better than always predicting the overall pass rate.
+            "brier_skill": round(1 - brier / brier_base, 3) if brier_base > 0 else None,
+            "log_loss": round(-sum(math.log(p + eps) if y else math.log(1 - p + eps)
+                                   for p, y, *_ in points) / n, 4),
+            # Expected calibration error: average |predicted - observed| over the bins.
+            "ece": round(sum(b["n"] * abs(b["predicted"] - b["observed"]) for b in bins if b["n"]) / n, 4),
+        }
+        for key, idx in (("by_clock", 2), ("by_selection", 3)):
+            for name in sorted({x[idx] for x in points}):
+                out[key][name] = summary([x for x in points if x[idx] == name])
+    return out
 
 
 # ---------------------------------------------------------------------------
