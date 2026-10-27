@@ -10,13 +10,13 @@ just a number and ``gamma`` acts as a noise-free member of the user's team with
 weight ``x``. That keeps the exact two-team TrueSkill update, and gamma is learned
 online from every timed attempt.
 
-Which time is used for ``t``:
-
-* pass: the time actually used (floored at PASS_TIME_FLOOR). If you solved it in
-  4s you would have solved it with 4s on the clock, so a fast solve is stronger
-  evidence than a slow one.
-* partial / fail / timeout: the full time available. You had all of it, and
-  moving early doesn't excuse a bad move.
+``t`` is the time on the clock, for every outcome. The clock is set before
+the puzzle is shown (at random, or by the player's choice of mode), so it says
+nothing about the result. Scoring a pass at the time actually *used* would be
+tempting (a 4 s solve looks stronger than a 30 s one), but how long someone
+takes depends on the outcome itself: quick moves are mostly passes, full-clock
+moves mostly fails and timeouts. That pushes gamma below zero ("more time makes
+you worse") and skews ratings with it. Speed is rewarded in Puzzle Storm instead.
 
 Learning gamma needs varied clocks, so rated puzzles get a log-uniform random
 time limit centred (in log space) on T_REF.
@@ -34,9 +34,6 @@ from .trueskill import Rating, rate_two_teams, with_dynamics
 T_REF = 15.0
 T_MIN = 5.0
 T_MAX = 45.0
-# Guards against lucky instant guesses getting huge credit: in "don't blunder"
-# positions many moves pass, so a snap move can pass by accident.
-PASS_TIME_FLOOR = 3.0
 # Network/render slack allowed when checking the client's clock server-side.
 GRACE_SECONDS = 2.0
 
@@ -94,8 +91,7 @@ def time_limit_for(mode: str, user: Rating, puzzle: Rating, gamma: Rating,
 
 
 def scoring_time(outcome: Outcome, time_limit: float, time_used: float) -> float:
-    if outcome is Outcome.PASS:
-        return max(min(time_used, time_limit), PASS_TIME_FLOOR)
+    """The time an attempt is rated at: the clock it was given (see the module notes)."""
     return time_limit
 
 

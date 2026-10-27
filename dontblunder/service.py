@@ -311,3 +311,62 @@ def submit_attempt(
         puzzle_before, puzzle_after, timed_out, limit, time_used, scored_at,
         gamma_before, gamma_after,
     )
+
+
+def rerate(conn: Connection) -> dict:
+    """Recompute every rating by replaying all rated attempts in order with the
+    current model (used after a change to how attempts are scored).
+
+    Each player and puzzle restarts from the rating it had before its first
+    rated attempt, and gamma from its prior. The attempts' before/after columns
+    are rewritten too, so rating graphs and the calibration check match the new
+    numbers. Attempt counts, outcomes and times are untouched.
+    """
+    gamma_old = get_gamma(conn, lock=True)  # holds the gamma row: attempts wait for us
+    rows = conn.execute(
+        """SELECT id, user_id, position_id, outcome, rated, time_limit, user_mu_before, user_sigma_before,
+                  pos_mu_before, pos_sigma_before
+           FROM attempts ORDER BY id""").fetchall()
+    users: dict[str, Rating] = {}
+    puzzles: dict[int, Rating] = {}
+    gamma, timed, replayed = timemodel.GAMMA_PRIOR, 0, 0
+    updates = []
+    for r in rows:
+        if r["outcome"] == "skip":  # set aside unrated, with no puzzle or gamma snapshot
+            continue
+        u = users.get(r["user_id"]) or Rating(r["user_mu_before"], r["user_sigma_before"])
+        p = puzzles.get(r["position_id"]) or Rating(r["pos_mu_before"], r["pos_sigma_before"])
+        g, x = gamma, None
+        if not r["rated"] or r["outcome"] not in ("pass", "partial", "fail"):
+            # Replays and skips change nothing; their rows keep a snapshot of the ratings then.
+            u2, p2, g2 = u, p, g
+        elif r["time_limit"]:
+            x = timemodel.time_weight(timemodel.scoring_time(Outcome(r["outcome"]), r["time_limit"], 0.0))
+            u2, p2, g2 = timemodel.rate_attempt(u, p, g, x, Outcome(r["outcome"]))
+            timed += 1
+        else:  # from before the time model: plain TrueSkill, gamma untouched
+            u2, p2, _ = timemodel.rate_attempt(u, p, g, 0.0, Outcome(r["outcome"]))
+            g2 = g
+        if r["rated"] and r["outcome"] in ("pass", "partial", "fail"):
+            replayed += 1
+            users[r["user_id"]], puzzles[r["position_id"]], gamma = u2, p2, g2
+        old_model = r["rated"] and not r["time_limit"]
+        updates.append((u.mu, u.sigma, u2.mu, u2.sigma, p.mu, p.sigma, p2.mu, p2.sigma, x,
+                        None if old_model else g.mu, None if old_model else g.sigma,
+                        None if old_model else g2.mu, None if old_model else g2.sigma, r["id"]))
+    conn.executemany(
+        """UPDATE attempts SET user_mu_before=?, user_sigma_before=?, user_mu_after=?, user_sigma_after=?,
+               pos_mu_before=?, pos_sigma_before=?, pos_mu_after=?, pos_sigma_after=?, time_weight=?,
+               gamma_mu_before=?, gamma_sigma_before=?, gamma_mu_after=?, gamma_sigma_after=?
+           WHERE id = ?""", updates)
+    conn.executemany("UPDATE users SET mu = ?, sigma = ? WHERE id = ?",
+                     [(r.mu, r.sigma, k) for k, r in users.items()])
+    conn.executemany("UPDATE positions SET mu = ?, sigma = ? WHERE id = ?",
+                     [(r.mu, r.sigma, k) for k, r in puzzles.items()])
+    conn.execute("UPDATE model_params SET mu = ?, sigma = ?, n = ? WHERE name = 'gamma'",
+                 (gamma.mu, gamma.sigma, timed))
+    conn.commit()
+    per = trueskill.ELO_PER_MU
+    return {"attempts": replayed, "timed": timed, "players": len(users), "puzzles": len(puzzles),
+            "gamma_before": {"elo": round(gamma_old.mu * per), "sd": round(gamma_old.sigma * per)},
+            "gamma_after": {"elo": round(gamma.mu * per), "sd": round(gamma.sigma * per)}}

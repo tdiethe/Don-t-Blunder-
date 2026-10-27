@@ -132,6 +132,12 @@ def cmd_stats(args) -> None:
         print(json.dumps(out))
 
 
+def cmd_rerate(args) -> None:
+    from .service import rerate
+
+    print(json.dumps(rerate(db.connect(args.db))))
+
+
 def cmd_delete_source(args) -> None:
     conn = db.connect(args.db)
     n = conn.execute("SELECT COUNT(*) AS n FROM positions WHERE source = ?",
@@ -229,6 +235,9 @@ def main(argv: list[str] | None = None) -> None:
     sp = sub.add_parser("stats", help="puzzle counts by source (JSON), or one source's count")
     sp.add_argument("--source", help="print just this source's puzzle count")
     sp.set_defaults(func=cmd_stats)
+
+    sp = sub.add_parser("rerate", help="recompute all ratings by replaying every rated attempt")
+    sp.set_defaults(func=cmd_rerate)
 
     sp = sub.add_parser("delete-source",
                         help="delete puzzles from one source (e.g. demo), with their attempts")

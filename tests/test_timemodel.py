@@ -35,7 +35,7 @@ def test_reference_time_reduces_to_plain_trueskill(outcome):
     assert g.mu == GAMMA.mu  # x = 0 carries no information about time
 
 
-def test_fast_solve_counts_for_more():
+def test_passing_on_a_short_clock_counts_for_more():
     user, puzzle = Rating(), Rating()
     fast, _, _ = rate_attempt(user, puzzle, GAMMA, time_weight(4), Outcome.PASS)
     slow, _, _ = rate_attempt(user, puzzle, GAMMA, time_weight(40), Outcome.PASS)
@@ -59,11 +59,10 @@ def test_gamma_direction():
     assert rate_attempt(user, puzzle, GAMMA, time_weight(40), Outcome.PASS)[2].mu > GAMMA.mu
 
 
-def test_scoring_time_rules():
-    assert scoring_time(Outcome.PASS, 20, 7.5) == 7.5
-    assert scoring_time(Outcome.PASS, 20, 0.4) == timemodel.PASS_TIME_FLOOR
-    assert scoring_time(Outcome.FAIL, 20, 2.0) == 20
-    assert scoring_time(Outcome.PARTIAL, 20, 2.0) == 20
+def test_attempts_are_scored_at_the_clock_they_were_given():
+    for outcome in Outcome:
+        assert scoring_time(outcome, 20, 7.5) == 20
+        assert scoring_time(outcome, 20, 0.4) == 20
 
 
 def test_time_limits_are_log_uniform_around_reference():
@@ -80,7 +79,7 @@ def test_pass_probability_increases_with_time():
         timemodel.pass_probability(user, puzzle, GAMMA, 45)
 
 
-def simulate(true_gamma: float, attempts: int = 30000, seed: int = 1) -> Rating:
+def simulate(true_gamma: float, attempts: int = 30000, seed: int = 1, score_at_time_used: bool = False) -> Rating:
     """Synthetic users/puzzles with known skills; return the learned gamma."""
     rng = random.Random(seed)
     beta, eps = trueskill.BETA, trueskill.draw_margin()
@@ -94,6 +93,10 @@ def simulate(true_gamma: float, attempts: int = 30000, seed: int = 1) -> Rating:
         x = time_weight(timemodel.sample_time_limit(rng))
         diff = (true_users[i] + x * true_gamma + rng.gauss(0, beta)) - (true_puzzles[j] + rng.gauss(0, beta))
         outcome = Outcome.PASS if diff > eps else Outcome.FAIL if diff < -eps else Outcome.PARTIAL
+        if score_at_time_used:  # the old rule: passes at the time used (quick), the rest at the full clock
+            limit = timemodel.T_REF * 2 ** x
+            used = rng.uniform(0.2, 0.8) * limit if outcome is Outcome.PASS else limit
+            x = time_weight(max(used, 3.0)) if outcome is Outcome.PASS else x
         users[i], puzzles[j], gamma = rate_attempt(users[i], puzzles[j], gamma, x, outcome)
     return gamma
 
@@ -103,6 +106,15 @@ def test_simulation_recovers_time_effect(true_gamma):
     learned = simulate(true_gamma)
     assert learned.mu == pytest.approx(true_gamma, rel=0.2, abs=0.25)
     assert learned.sigma < 0.5
+
+
+def test_scoring_at_the_time_used_biases_gamma_down():
+    """Why attempts are scored at the clock: how long a player takes depends on
+    the outcome, so scoring passes at the time used drags gamma below zero even
+    when extra time really helps (what the live site showed: ≈ -159 per doubling)."""
+    true_gamma = 2.0  # ~100 rating points per doubling
+    assert simulate(true_gamma, score_at_time_used=True).mu < 0
+    assert simulate(true_gamma).mu == pytest.approx(true_gamma, rel=0.2)
 
 
 def test_adaptive_clock_hits_the_target_pass_chance():

@@ -465,6 +465,10 @@ def create_app(target: str | os.PathLike | None = None,
     def admin_user_detail(public_id: str, me=Depends(admin_user), conn=Depends(get_conn)):
         return admin_call(admin.user, conn, public_id)
 
+    @app.get("/api/admin/users/{public_id}/attempts")
+    def admin_user_attempts(public_id: str, offset: int = 0, me=Depends(admin_user), conn=Depends(get_conn)):
+        return admin_call(admin.user_attempts, conn, public_id, offset)
+
     @app.post("/api/admin/users/{public_id}/block")
     def admin_block(public_id: str, body: BlockIn, me=Depends(admin_user), conn=Depends(get_conn)):
         admin_call(admin.block, conn, me, public_id, body.reason)
@@ -508,6 +512,10 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/api/admin/calibration")
     def admin_calibration(days: float = 0, me=Depends(admin_user), conn=Depends(get_conn)):
         return admin.calibration(conn, days or None)
+
+    @app.post("/api/admin/rerate")
+    def admin_rerate(me=Depends(admin_user), conn=Depends(get_conn)):
+        return admin.rerate(conn, me)
 
     @app.get("/api/admin/log")
     def admin_log(offset: int = 0, me=Depends(admin_user), conn=Depends(get_conn)):

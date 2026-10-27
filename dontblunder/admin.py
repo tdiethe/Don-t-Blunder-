@@ -356,6 +356,37 @@ def user(conn: Connection, public_id: str) -> dict:
     return out
 
 
+ATTEMPTS_PAGE = 25
+
+
+def user_attempts(conn: Connection, public_id: str, offset: int = 0, limit: int = ATTEMPTS_PAGE) -> dict:
+    """Every puzzle a player has tried, newest first, a page at a time."""
+    u = _user_by_public(conn, public_id)
+    total = _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE user_id = ?", (u["id"],))
+    rows = conn.execute(
+        """SELECT a.id, a.position_id, a.outcome, a.loss, a.rated, a.timed_out, a.time_used, a.time_limit,
+                  a.selection, a.clock_mode, a.created_at,
+                  (SELECT san FROM position_moves m WHERE m.position_id = a.position_id AND m.uci = a.uci) AS played,
+                  (SELECT san FROM position_moves m WHERE m.position_id = a.position_id
+                   ORDER BY m.loss, m.win DESC LIMIT 1) AS best
+           FROM attempts a WHERE a.user_id = ? ORDER BY a.id DESC LIMIT ? OFFSET ?""",
+        (u["id"], limit, max(offset, 0))).fetchall()
+    for r in rows:
+        r["created_at"] = str(r["created_at"])
+        r["loss"] = round(r["loss"], 1) if r["loss"] is not None else None
+    return {"rows": rows, "total": total, "offset": max(offset, 0), "limit": limit}
+
+
+def rerate(conn: Connection, admin: dict) -> dict:
+    """Replay every rated attempt under the current time model (see service.rerate)."""
+    summary = service.rerate(conn)
+    _log(conn, admin, "rerate", "ratings",
+         f"{summary['attempts']} attempts replayed; γ {summary['gamma_before']['elo']} → "
+         f"{summary['gamma_after']['elo']} per doubling")
+    conn.commit()
+    return summary
+
+
 def block(conn: Connection, admin: dict, public_id: str, reason: str) -> None:
     u = _user_by_public(conn, public_id)
     if not (reason or "").strip():

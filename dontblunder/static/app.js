@@ -264,8 +264,8 @@ async function submit(uci) {
       ? `<p>Your rating ${ratingText(r.user.after)} ${delta(r.user.before, r.user.after)} · ` +
         `puzzle ${ratingText(r.puzzle.after)} ${delta(r.puzzle.before, r.puzzle.after)}</p>` +
         `<p class="small">Predicted pass chance with ${r.time.limit}s: ` +
-        `${Math.round(100 * r.time.expected_pass)}%. Scored at ${r.time.scored_at.toFixed(1)}s` +
-        `${r.outcome === "pass" ? " (time used: fast solves count for more)" : " (full time available)"}.</p>`
+        `${Math.round(100 * r.time.expected_pass)}%. Rated at the ${r.time.limit}s you were given: ` +
+        `a shorter clock counts for more (<a href="/about#clock">why</a>).</p>`
       : `<p>Already attempted: not rated.</p>`) +
     `<p class="small report"><a href="/feedback?puzzle=${puzzle.id}">Problem with this puzzle? Tell us</a></p>`;
   $("result").hidden = false;
