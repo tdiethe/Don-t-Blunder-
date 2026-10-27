@@ -29,6 +29,11 @@
 
   <main class="page">
     <h1>Leaderboard</h1>
+    <div class="scope" id="scope-wrap" hidden>
+      <label for="scope">Show</label>
+      <select id="scope"><option value="">Everyone</option></select>
+      <a id="club-link" class="small" href="/clubs" hidden>Invite &amp; members</a>
+    </div>
     <div class="tabs" role="tablist" aria-label="Leaderboard">
       <button role="tab" id="tab-rating" data-board="rating">Rating</button>
       <button role="tab" id="tab-storm" data-board="storm">Puzzle Storm</button>

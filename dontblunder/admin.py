@@ -152,6 +152,8 @@ def overview(conn: Connection) -> dict:
             "total": _one(conn, "SELECT COUNT(*) AS n FROM users"),
             "signed_in": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM identities"),
             "blocked": _one(conn, "SELECT COUNT(*) AS n FROM users WHERE blocked_at IS NOT NULL"),
+            "clubs": _one(conn, "SELECT COUNT(*) AS n FROM clubs"),
+            "in_clubs": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM club_members"),
             "active_week": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM attempts WHERE created_at >= ?",
                                 (week,)),
         },

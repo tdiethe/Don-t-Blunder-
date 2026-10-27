@@ -109,6 +109,14 @@ def allow(conn: Connection, key: str, limit: int, window: float, now: float | No
     return row["count"] <= limit
 
 
+def blocked(conn: Connection, key: str, limit: int, window: float, now: float | None = None) -> bool:
+    """Whether ``key`` is already over ``limit`` in its current window (counts nothing:
+    for limits that only count failures, via ``allow``)."""
+    now = now or time.time()
+    row = conn.execute("SELECT window_start, count FROM rate_limits WHERE key = ?", (key,)).fetchone()
+    return bool(row and row["window_start"] > now - window and row["count"] >= limit)
+
+
 def safe_url(url: str | None) -> str | None:
     """An http(s) URL safe to put in a link, else None."""
     if not url:
