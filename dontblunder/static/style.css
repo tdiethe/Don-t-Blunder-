@@ -419,3 +419,23 @@ td.share .bar { display: block; height: 8px; border-radius: 4px; background: var
   border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; width: 100%; }
 .feedback-form textarea { resize: vertical; min-height: 140px; }
 .feedback-item .feedback-text { white-space: pre-wrap; margin: 6px 0 0; overflow-wrap: anywhere; }
+.board-table tr.sortable td a { color: inherit; text-decoration: none; white-space: nowrap; }
+.board-table tr.sortable td a:hover { color: var(--fg); text-decoration: underline; }
+.board-table tr.sortable td[aria-sort="ascending"], .board-table tr.sortable td[aria-sort="descending"] { color: var(--fg); font-weight: 600; }
+
+/* Suggestions: a floating button (desktop), a pill in every footer, and
+   "Problem with this puzzle?" links. */
+.feedback-fab { position: fixed; right: 20px; bottom: 20px; z-index: 20; display: inline-flex; align-items: center;
+  gap: 8px; padding: 10px 16px; border-radius: 999px; background: var(--accent); color: #fff;
+  font: 600 0.95rem var(--font-body); text-decoration: none; box-shadow: 0 6px 20px -6px rgba(0, 0, 0, .45); }
+.feedback-fab:hover { filter: brightness(1.08); }
+.feedback-fab:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+@media (max-width: 860px) { .feedback-fab { display: none; } }
+@media print { .feedback-fab { display: none; } }
+.site-links a[href="/feedback"] { display: inline-block; padding: 3px 12px; border-radius: 999px;
+  border: 1px solid var(--accent); color: var(--accent); font-weight: 600; text-decoration: none; }
+.site-links a[href="/feedback"]::before { content: none; }
+.site-links a[href="/feedback"] + a::before { content: "·"; }
+footer { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
+.report { margin-top: 10px; }
+.report a { color: var(--muted); }

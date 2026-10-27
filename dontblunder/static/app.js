@@ -207,7 +207,8 @@ async function submit(uci) {
         `<p class="small">Predicted pass chance with ${r.time.limit}s: ` +
         `${Math.round(100 * r.time.expected_pass)}%. Scored at ${r.time.scored_at.toFixed(1)}s` +
         `${r.outcome === "pass" ? " (time used: fast solves count for more)" : " (full time available)"}.</p>`
-      : `<p>Already attempted: not rated.</p>`);
+      : `<p>Already attempted: not rated.</p>`) +
+    `<p class="small report"><a href="/feedback?puzzle=${puzzle.id}">Problem with this puzzle? Tell us</a></p>`;
   $("result").hidden = false;
 
   $("moves").innerHTML = "<tr><td>Move</td><td class=num>Eval</td><td class=num>Win%</td><td></td></tr>" +

@@ -20,14 +20,28 @@ from .grading import classify
 ADMIN_SITES = ("lichess", "chesscom")
 PAGE = 50
 SETTLED_SIGMA = 4.0  # a puzzle's rating is "settled" below this (matches players' "?")
+# Puzzle list columns an admin can sort by, with each one's natural first direction.
 PUZZLE_SORTS = {
-    "newest": "id DESC",
-    "rating": "mu DESC",
-    "easiest": "mu ASC",
-    "attempts": "attempts DESC, id DESC",
-    "hardest_rate": "(CASE WHEN attempts > 0 THEN 1.0 * passes / attempts ELSE 2 END) ASC, attempts DESC",
-    "uncertain": "sigma DESC, id DESC",
+    "id": ("id", "desc"),
+    "loss": ("blunder_loss", "desc"),
+    "game": ("LOWER(COALESCE(white, '')) || ' ' || LOWER(COALESCE(black, ''))", "asc"),
+    "source": ("source", "asc"),
+    "rating": ("mu", "desc"),
+    "sd": ("sigma", "desc"),
+    "played": ("attempts", "desc"),
+    # Unplayed puzzles have no success rate: they go last whichever way round.
+    "safe": ("CASE WHEN attempts > 0 THEN 1.0 * passes / attempts END", "asc"),
+    "status": ("disabled", "desc"),
 }
+
+
+def _puzzle_order(sort: str, direction: str) -> str:
+    expr, natural = PUZZLE_SORTS.get(sort, PUZZLE_SORTS["id"])
+    d = "ASC" if (direction or natural).lower() == "asc" else "DESC"
+    nulls_last = f"CASE WHEN {expr} IS NULL THEN 1 ELSE 0 END, " if sort == "safe" else ""
+    return f"{nulls_last}{expr} {d}, id DESC"
+
+
 USER_SORTS = {
     "newest": "u.created_at DESC",
     "rating": "u.mu DESC",
@@ -136,7 +150,7 @@ def overview(conn: Connection) -> dict:
 # Puzzles
 
 def puzzles(conn: Connection, q: str = "", source: str = "", status: str = "",
-            sort: str = "newest", offset: int = 0, limit: int = PAGE) -> dict:
+            sort: str = "id", direction: str = "", offset: int = 0, limit: int = PAGE) -> dict:
     where, params = ["1 = 1"], []
     q = (q or "").strip()
     if q.isdigit():
@@ -159,7 +173,7 @@ def puzzles(conn: Connection, q: str = "", source: str = "", status: str = "",
     rows = conn.execute(
         f"""SELECT id, fen, blunder_san, blunder_loss, source, white, black, mover_elo, n_legal,
                    n_ok, mu, sigma, attempts, passes, disabled, created_at
-            FROM positions WHERE {w} ORDER BY {PUZZLE_SORTS.get(sort, PUZZLE_SORTS['newest'])}
+            FROM positions WHERE {w} ORDER BY {_puzzle_order(sort, direction)}
             LIMIT ? OFFSET ?""", params + [min(limit, 200), max(offset, 0)]).fetchall()
     for r in rows:
         r.update(elo=_elo(r["mu"]), sd=_sd(r["sigma"]), created_at=str(r["created_at"])[:16],
