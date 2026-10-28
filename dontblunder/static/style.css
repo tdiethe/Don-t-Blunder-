@@ -531,3 +531,15 @@ footer { padding-bottom: max(28px, env(safe-area-inset-bottom)); }
 .about .legend-row .c1 { background: var(--muted); }
 .about .legend-row .c2 { background: var(--partial); }
 .about .legend-row .c3 { background: var(--accent); }
+
+/* --- Donate --- */
+.donate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; }
+.donate-pay { flex: 1 1 260px; }
+.donate-pay .btn { font-size: 1.05rem; padding: 12px 20px; }
+.donate-pay .small { margin: 12px 0 0; }
+.donate-qr { margin: 0; text-align: center; }
+.donate-qr img { display: block; width: 200px; height: 200px; border-radius: 10px; background: #fff;
+  border: 1px solid var(--border); margin: 0 auto 6px; }
+@media (max-width: 600px) { .donate-qr { display: none; } }  /* on a phone, the button is the way */
+.plain-list { padding-left: 1.2em; }
+.plain-list li { margin: 6px 0; }

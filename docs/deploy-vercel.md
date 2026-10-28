@@ -51,9 +51,10 @@ machine or a VM, writing into the same Postgres database.
    The `lichess:` part is required. Check `/api/health`: `"admins"` should be
    1 or more and `"admins_ignored"` 0.
 7. **Donations (optional).** Add `DONATE_URL`, an `https://` link to your
-   Ko-fi, Buy Me a Coffee, GitHub Sponsors or Stripe Payment Link page. The
+   Revolut, PayPal, Ko-fi, Buy Me a Coffee, GitHub Sponsors or Stripe payment link. The
    footer's **Donate** link (and a line on the home page) appear only once it's
-   set; `/donate` redirects there.
+   set; `/donate` is a page with a button to the link and a QR code for it
+   (made from the link, so it always matches).
 8. **Suggestion emails (optional).** Suggestions always appear under Admin →
    Suggestions. To also get each one by email, sign up at
    [resend.com](https://resend.com) (free tier), create an API key, and add

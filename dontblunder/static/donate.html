@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Donate · Don't Blunder??</title>
+  <meta name="description" content="Help keep Don't Blunder?? free and ad-free.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="page donate-page">
+    <h1>Support Don't Blunder??</h1>
+    <p class="lede">Don't Blunder?? is free, has no ads and doesn't sell anyone's data. It's a hobby
+      project, and donations help pay for the hosting, the database and the engine time that turns
+      real games into new puzzles.</p>
+
+    <section id="donate-box" class="panel section donate" hidden>
+      <div class="donate-pay">
+        <a id="donate-link" class="btn" href="#" target="_blank" rel="noopener">Donate</a>
+        <p class="small" id="donate-note"></p>
+      </div>
+      <figure class="donate-qr">
+        <img id="donate-qr" src="" width="200" height="200" alt="QR code for the donation link">
+        <figcaption class="small">On a computer? Scan with your phone's camera.</figcaption>
+      </figure>
+    </section>
+
+    <section id="not-yet" class="panel section" hidden>
+      <p>Donations aren't set up just yet. Thanks for thinking of it!</p>
+    </section>
+
+    <section class="section">
+      <h2>Other ways to help</h2>
+      <ul class="plain-list">
+        <li><b>Tell your chess club.</b> <a href="/clubs">Start a club</a> and share the invite link.</li>
+        <li><b>Send suggestions.</b> Spotted a wrong puzzle or have an idea? <a href="/feedback">Tell us</a>.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p class="site-links"><a href="/feedback">Suggestions</a><a href="/about">About</a><a href="/donate" data-donate hidden>Donate</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
+  </footer>
+  <script src="/static/account.js"></script>
+  <script src="/static/donate.js"></script>
+  <script src="/static/site.js"></script>
+</body>
+</html>

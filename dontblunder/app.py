@@ -36,6 +36,9 @@ OAUTH_COOKIE = "dboauth"  # provider|state|PKCE verifier|next, during sign-in
 YEAR = 365 * 86400
 NEW_GUESTS_PER_HOUR = 60  # per network: plenty for a chess club, not for a script
 FEEDBACK_PER_HOUR = 5
+DONATE_PROVIDERS = {"revolut.com": "Revolut", "revolut.me": "Revolut", "paypal.com": "PayPal",
+                    "paypal.me": "PayPal", "buymeacoffee.com": "Buy Me a Coffee", "ko-fi.com": "Ko-fi",
+                    "stripe.com": "Stripe", "github.com": "GitHub Sponsors"}
 CLUB_CODES_PER_HOUR = 30  # wrong invite codes tried, per network (right ones are free)
 BLOCKED = "This account has been blocked. If you think that's a mistake, contact us (see the privacy page)."
 
@@ -395,16 +398,38 @@ def create_app(target: str | os.PathLike | None = None,
         url = security.safe_url(os.environ.get("DONATE_URL", ""))
         return url if url and url.startswith("https://") else None
 
+    def donate_via(url: str) -> str:
+        """A friendly name for the payment provider, from the link's host."""
+        host = urllib.parse.urlsplit(url).hostname or ""
+        for domain, name in DONATE_PROVIDERS.items():
+            if host == domain or host.endswith("." + domain):
+                return name
+        return host.removeprefix("www.")
+
     @app.get("/api/site")
     def site():
-        return {"donate": donate_url() is not None}
+        url = donate_url()
+        return {"donate": url is not None, "donate_url": url, "donate_via": donate_via(url) if url else None}
 
     @app.get("/donate")
     def donate():
+        return FileResponse(STATIC / "donate.html")  # the page reads the link from /api/site
+
+    @app.get("/donate/qr.svg")
+    def donate_qr():
         url = donate_url()
         if not url:
             raise HTTPException(404, "Donations aren't set up yet.")
-        return RedirectResponse(url, 302)
+        import io
+
+        import segno
+
+        out = io.BytesIO()
+        # Dark on white whatever the theme, with a quiet zone: what phone cameras need.
+        segno.make(url, error="m").save(out, kind="svg", scale=1, border=4, dark="#000", light="#fff",
+                                        xmldecl=False, omitsize=True, svgclass=None, lineclass=None)
+        return Response(out.getvalue(), media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=3600"})
 
     @app.post("/api/feedback")
     def send_feedback(body: FeedbackIn, request: Request, user=Depends(optional_user),
