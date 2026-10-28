@@ -152,6 +152,7 @@ def overview(conn: Connection) -> dict:
             "total": _one(conn, "SELECT COUNT(*) AS n FROM users"),
             "signed_in": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM identities"),
             "blocked": _one(conn, "SELECT COUNT(*) AS n FROM users WHERE blocked_at IS NOT NULL"),
+            "supporters": _one(conn, "SELECT COUNT(*) AS n FROM users WHERE supporter_since IS NOT NULL"),
             "clubs": _one(conn, "SELECT COUNT(*) AS n FROM clubs"),
             "in_clubs": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM club_members"),
             "active_week": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM attempts WHERE created_at >= ?",
@@ -338,7 +339,7 @@ def user(conn: Connection, public_id: str) -> dict:
     out.update(
         player=public_id, blocked=u["blocked_at"] is not None, blocked_at=u["blocked_at"],
         blocked_reason=u["blocked_reason"], is_admin=is_admin(conn, u),
-        leaderboard=bool(u["leaderboard"]),
+        leaderboard=bool(u["leaderboard"]), supporter_since=u["supporter_since"],
         # Signals worth a look when someone is reported for cheating.
         signals={
             "rated": rated,
@@ -385,6 +386,17 @@ def rerate(conn: Connection, admin: dict) -> dict:
          f"{summary['gamma_after']['elo']} per doubling")
     conn.commit()
     return summary
+
+
+def set_supporter(conn: Connection, admin: dict, public_id: str, on: bool, note: str = "") -> None:
+    """Mark a player as a donor (they get a supporter badge), or unmark them."""
+    u = _user_by_public(conn, public_id)
+    if on and not u["supporter_since"]:
+        conn.execute("UPDATE users SET supporter_since = ? WHERE id = ?", (time.time(), u["id"]))
+    elif not on:
+        conn.execute("UPDATE users SET supporter_since = NULL WHERE id = ?", (u["id"],))
+    _log(conn, admin, "supporter" if on else "unsupporter", f"player:{public_id}", note.strip() or None)
+    conn.commit()
 
 
 def block(conn: Connection, admin: dict, public_id: str, reason: str) -> None:

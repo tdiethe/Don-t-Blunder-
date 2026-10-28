@@ -78,7 +78,7 @@ function clubCard(c) {
 function clubBody(d) {
   const owner = d.role === "owner";
   const url = inviteUrl(d.code);
-  const people = d.people.map((p) => `<li><a href="/player/${encodeURIComponent(p.player)}">${esc(p.name)}</a>` +
+  const people = d.people.map((p) => `<li><a href="/player/${encodeURIComponent(p.player)}">${esc(p.name)}</a>${Account.badge(p)}` +
     (p.role === "owner" ? ` <span class="small">owner</span>` : "") + (p.you ? ` <span class="small">(you)</span>` : "") +
     (owner && !p.you ? ` <button class="linkish" data-remove="${esc(p.player)}" data-name="${esc(p.name)}">Remove</button>` : "") +
     `</li>`).join("");

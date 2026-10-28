@@ -63,6 +63,8 @@ function renderAccount(p, acct) {
   $("display-name").placeholder = p.default_name;
   $("name-hint").textContent = `Leave it empty to use ${p.default_name}.`;
   $("leaderboard").checked = p.leaderboard;
+  $("badge-wrap").hidden = !p.is_supporter;
+  $("supporter-badge").checked = p.supporter_badge;
   $("linked").innerHTML = p.accounts.map((a) =>
     `<li><b>${esc(PROVIDER_LABELS[a.provider] || a.provider)}</b> ${esc(a.username || "")}</li>`).join("");
   const linked = new Set(p.accounts.map((a) => a.provider));
@@ -86,6 +88,7 @@ async function init() {
     }
   };
   $("leaderboard").onchange = () => saveSettings({ leaderboard: $("leaderboard").checked });
+  $("supporter-badge").onchange = () => saveSettings({ supporter_badge: $("supporter-badge").checked });
 }
 
 init();

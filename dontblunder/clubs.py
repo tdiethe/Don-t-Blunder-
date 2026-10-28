@@ -200,7 +200,7 @@ def club_json(r: dict) -> dict:
 
 def detail(conn: Connection, user_id: str, club_id: str) -> dict:
     """A member's view: the club, its invite code and who's in it."""
-    from .profiles import _identities, ensure_public_id, public_name
+    from .profiles import _identities, ensure_public_id, public_name, shows_badge
 
     club = _club(conn, club_id, user_id)
     rows = conn.execute(
@@ -209,6 +209,7 @@ def detail(conn: Connection, user_id: str, club_id: str) -> dict:
     ids = _identities(conn, [r["id"] for r in rows])
     members = [{"name": public_name(r, ids[r["id"]]),
                 "player": r["public_id"] or ensure_public_id(conn, r["id"]),
-                "role": r["role"], "you": r["id"] == user_id, "joined_at": r["joined_at"]}
+                "role": r["role"], "you": r["id"] == user_id, "joined_at": r["joined_at"],
+                "supporter": shows_badge(r)}
                for r in rows]
     return {**club_json({**club, "members": len(rows)}), "people": members}
