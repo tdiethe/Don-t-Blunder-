@@ -152,12 +152,23 @@ def test_suggestions_are_rate_limited(site, monkeypatch):
 def test_donate_link(site, monkeypatch):
     conn, app = site
     c = TestClient(app)
-    assert c.get("/api/site").json() == {"donate": False}
-    assert c.get("/donate", follow_redirects=False).status_code == 404
+    off = {"donate": False, "donate_url": None, "donate_via": None}
+    assert c.get("/api/site").json() == off
+    assert c.get("/donate").status_code == 200  # the page says it isn't set up yet
+    assert c.get("/donate/qr.svg").status_code == 404
     for bad in ("http://ko-fi.com/x", "javascript:alert(1)"):
         monkeypatch.setenv("DONATE_URL", bad)
-        assert c.get("/api/site").json() == {"donate": False}
+        assert c.get("/api/site").json() == off
+    url = "https://checkout.revolut.com/pay/8f5cb5f7-f940-4877-aa4d-b664c7b950f0"
+    monkeypatch.setenv("DONATE_URL", url)
+    assert c.get("/api/site").json() == {"donate": True, "donate_url": url, "donate_via": "Revolut"}
+    page = c.get("/donate")
+    assert page.status_code == 200 and "donate.js" in page.text
+    qr = c.get("/donate/qr.svg")
+    assert qr.headers["content-type"].startswith("image/svg+xml")
+    assert qr.text.startswith("<svg") and "viewBox" in qr.text
+    import segno  # the code encodes exactly the link: same modules drawn
+    expected = segno.make(url, error="m").svg_inline(scale=1, border=4, omitsize=True)
+    assert re.search(r' d="([^"]+)"', expected).group(1) in qr.text
     monkeypatch.setenv("DONATE_URL", "https://ko-fi.com/dontblunder")
-    assert c.get("/api/site").json() == {"donate": True}
-    r = c.get("/donate", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"] == "https://ko-fi.com/dontblunder"
+    assert c.get("/api/site").json()["donate_via"] == "Ko-fi"

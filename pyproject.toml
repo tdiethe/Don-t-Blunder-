@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.110",
     "uvicorn>=0.27",
     "psycopg[binary]>=3.1",
+    "segno>=1.5",  # QR code on the donate page (pure Python)
 ]
 
 [project.optional-dependencies]
