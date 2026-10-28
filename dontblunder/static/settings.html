@@ -14,13 +14,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#15171C">
   <link rel="stylesheet" href="/static/style.css">
-  <script>
-    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-  </script>
   <script defer src="/_vercel/insights/script.js"></script>
-  <script>
-    window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
-  </script>
   <script defer src="/_vercel/speed-insights/script.js"></script>
 </head>
 <body>
@@ -64,6 +58,8 @@
         </form>
         <label class="check"><input type="checkbox" id="leaderboard">
           <span>Show me on leaderboards and give me a public profile page</span></label>
+        <label class="check" id="badge-wrap" hidden><input type="checkbox" id="supporter-badge">
+          <span>Show my <span class="supporter">♥</span> supporter badge (thank you for donating!)</span></label>
         <p id="settings-msg" class="small" aria-live="polite"></p>
         <h3>Linked accounts</h3>
         <ul id="linked" class="plain"></ul>

@@ -35,6 +35,7 @@ function render(p) {
   document.title = `${p.name} · Don't Blunder??`;
   $("head").hidden = false;
   $("name").textContent = p.name;
+  $("supporter").hidden = !p.supporter;
   const accounts = p.accounts.map((a) => {
     const label = `${PROVIDER_LABELS[a.provider] || a.provider}${a.username ? `: ${esc(a.username)}` : ""}`;
     const url = ACCOUNT_URLS[a.provider] && a.username ? ACCOUNT_URLS[a.provider](a.username) : null;

@@ -91,7 +91,7 @@ def _entries(conn: Connection, rows: list[dict], value_key: str, me: dict | None
         out.append({
             "rank": rank, "name": public_name(r, ids[r["id"]]),
             "player": r["public_id"] or ensure_public_id(conn, r["id"]),
-            "value": r[value_key], "you": bool(me and me["id"] == r["id"]),
+            "value": r[value_key], "you": bool(me and me["id"] == r["id"]), "supporter": shows_badge(r),
             **({"elo": r["elo"], "sd": r["sd"], "attempts": r["attempts"],
                 "provisional": r["sigma"] > PROVISIONAL_SIGMA}
                if value_key == "score" else {"runs": r["runs"]}),
@@ -107,6 +107,11 @@ CLUB_USERS = ("SELECT m.user_id FROM club_members m JOIN users b ON b.id = m.use
 
 def _population(club_id: str | None) -> tuple[str, tuple]:
     return (CLUB_USERS, (club_id,)) if club_id else (PUBLIC_USERS, ())
+
+
+def shows_badge(user: dict) -> bool:
+    """Donors get a supporter badge next to their name, unless they've hidden it."""
+    return bool(user.get("supporter_since") and user.get("supporter_badge", 1))
 
 
 def rating_board(conn: Connection, me: dict | None = None, top: int = TOP,
@@ -172,6 +177,7 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
     records = storm.records(conn, user)
     out = {
         "name": public_name(user, ids),
+        "supporter": shows_badge(user),
         "signed_in": bool(ids),
         "since": str(user["created_at"])[:10],
         "rating": {"elo": rating.elo, "provisional": user["sigma"] > PROVISIONAL_SIGMA,
@@ -193,6 +199,8 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
 
     out["accounts"] = [{"provider": i["provider"], "username": i["username"]} for i in ids]
     out["leaderboard"] = bool(user["leaderboard"])
+    out["is_supporter"] = bool(user["supporter_since"])  # even if the badge is hidden
+    out["supporter_badge"] = bool(user["supporter_badge"])
     out["display_name"] = user["display_name"]
     out["default_name"] = public_name({**user, "display_name": None}, ids)
     out["player"] = ensure_public_id(conn, user["id"]) if ids else None
@@ -259,9 +267,12 @@ def public_profile(conn: Connection, public_id: str) -> dict | None:
 
 
 def update_settings(conn: Connection, user: dict, leaderboard: bool | None = None,
-                    display_name: str | None = None, clear_name: bool = False) -> None:
+                    display_name: str | None = None, clear_name: bool = False,
+                    supporter_badge: bool | None = None) -> None:
     if leaderboard is not None:
         conn.execute("UPDATE users SET leaderboard = ? WHERE id = ?", (int(leaderboard), user["id"]))
+    if supporter_badge is not None:
+        conn.execute("UPDATE users SET supporter_badge = ? WHERE id = ?", (int(supporter_badge), user["id"]))
     if clear_name:
         conn.execute("UPDATE users SET display_name = NULL WHERE id = ?", (user["id"],))
     elif display_name is not None:

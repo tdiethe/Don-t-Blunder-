@@ -27,7 +27,7 @@ function rangeBar(e, scale) {
 }
 
 function row(e, board, scale) {
-  const name = `<a href="/player/${encodeURIComponent(e.player)}">${esc(e.name)}</a>` +
+  const name = `<a href="/player/${encodeURIComponent(e.player)}">${esc(e.name)}</a>${Account.badge(e)}` +
     (e.you ? ` <span class="small">(you)</span>` : "");
   if (board === "storm") {
     return `<tr class="${e.you ? "you" : ""}"><td class="num rank">${e.rank}</td><td>${name}</td>` +

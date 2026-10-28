@@ -67,7 +67,7 @@ async function overview() {
       <section class="panel section"><h2>Players</h2>
         <div class="stat-row compact">${stat(n(u.total), "players")}${stat(n(u.signed_in), "signed in")}
           ${stat(n(u.active_week), "active this week")}${stat(n(u.blocked), `<a href="#users?status=blocked">blocked</a>`)}
-          ${stat(n(u.clubs), "clubs")}${stat(n(u.in_clubs), "in a club")}</div>
+          ${stat(n(u.supporters), "supporters")}${stat(n(u.clubs), "clubs")}${stat(n(u.in_clubs), "in a club")}</div>
       </section>
       <section class="panel section"><h2>Activity</h2>
         <div class="stat-row compact">${stat(n(a.attempts_day), "puzzles today")}${stat(n(a.attempts_week), "this week")}
@@ -250,6 +250,13 @@ async function user(pid) {
       <p class="small chart-legend"><span class="key line-key"></span> rating <span class="key band-key"></span> 95% range
       <span class="key score-key"></span> leaderboard score</p></section>` : ""}
     <section class="panel section"><h2>Puzzles played</h2><div id="attempts">Loading…</div></section>
+    <section class="panel section"><h2>Supporter</h2>
+      <p class="small">${u.supporter_since ? `Marked as a supporter ${esc(new Date(u.supporter_since * 1000).toISOString().slice(0, 10))}:
+        they get a <span class="supporter">♥</span> next to their name${u.supporter_badge ? "" : " (they've chosen to hide it)"}.`
+        : "Donated? Mark them as a supporter: they get a ♥ next to their name on leaderboards, club pages and their profile."}</p>
+      <form id="supporter-form" class="inline"><input id="supporter-note" placeholder="${u.supporter_since ? "Note (optional)" : "Note, e.g. Revolut 28 Oct, ref “tommydacat”"}">
+        <button type="submit" class="${u.supporter_since ? "btn secondary" : ""}">${u.supporter_since ? "Remove badge" : "Mark as supporter"}</button></form>
+    </section>
     <section class="panel section"><h2>${u.blocked ? "Unblock" : "Block this account"}</h2>
       ${u.is_admin ? "<p>Admins can't be blocked here: remove them from ADMINS first.</p>" : `
       <p class="small">${u.blocked ? "They'll be able to play again and reappear on leaderboards."
@@ -261,6 +268,15 @@ async function user(pid) {
   return { html, after: () => {
     if (u.history.length > 1) RatingChart.attach($("uchart"), u.history);
     loadAttempts(pid, 0);
+    $("supporter-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api(`/api/admin/users/${encodeURIComponent(pid)}/supporter`,
+          { supporter: !u.supporter_since, note: $("supporter-note").value });
+        flash(u.supporter_since ? "Supporter badge removed." : "Marked as a supporter. Thank them!");
+        show();
+      } catch (err) { flash(err.message); }
+    };
     const form = $("block-form");
     if (form) form.onsubmit = async (e) => {
       e.preventDefault();

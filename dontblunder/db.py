@@ -306,6 +306,8 @@ MIGRATIONS = {
         "display_name TEXT",  # chosen in Settings; see profiles.public_name
         "blocked_at DOUBLE PRECISION",  # unix time an admin blocked the account (NULL: not)
         "blocked_reason TEXT",
+        "supporter_since DOUBLE PRECISION",  # unix time an admin marked them as a donor (NULL: not)
+        "supporter_badge INTEGER NOT NULL DEFAULT 1",  # supporters can hide the badge
     ],
     "positions": [
         "disabled INTEGER NOT NULL DEFAULT 0",  # taken out of play by an admin (or a recheck)

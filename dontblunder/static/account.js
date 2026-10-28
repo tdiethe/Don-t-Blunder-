@@ -20,6 +20,13 @@ const Account = {
 
   ratingText(r) { return `${r.elo}${r.provisional ? "?" : ""}`; },
 
+  // The supporter badge, for players who've donated (see /donate).
+  badge(who) {
+    return who && who.supporter
+      ? ` <a class="supporter" href="/donate" title="Supporter: helps keep Don't Blunder?? running" ` +
+        `aria-label="Supporter">♥</a>` : "";
+  },
+
   // Header: the modes, then you (rating + name, linking to your profile) and settings.
   render(el) {
     const me = this.me;

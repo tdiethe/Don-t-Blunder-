@@ -73,6 +73,11 @@ class FeedbackAdminIn(BaseModel):
     status: str
 
 
+class SupporterIn(BaseModel):
+    supporter: bool
+    note: str = ""
+
+
 class BlockIn(BaseModel):
     reason: str = ""
 
@@ -97,6 +102,7 @@ class ClubMemberIn(BaseModel):
 
 class SettingsIn(BaseModel):
     leaderboard: bool | None = None
+    supporter_badge: bool | None = None
     display_name: str | None = None  # "" resets to the default name
 
 
@@ -494,6 +500,11 @@ def create_app(target: str | os.PathLike | None = None,
     def admin_user_attempts(public_id: str, offset: int = 0, me=Depends(admin_user), conn=Depends(get_conn)):
         return admin_call(admin.user_attempts, conn, public_id, offset)
 
+    @app.post("/api/admin/users/{public_id}/supporter")
+    def admin_supporter(public_id: str, body: SupporterIn, me=Depends(admin_user), conn=Depends(get_conn)):
+        admin_call(admin.set_supporter, conn, me, public_id, body.supporter, body.note)
+        return admin.user(conn, public_id)
+
     @app.post("/api/admin/users/{public_id}/block")
     def admin_block(public_id: str, body: BlockIn, me=Depends(admin_user), conn=Depends(get_conn)):
         admin_call(admin.block, conn, me, public_id, body.reason)
@@ -678,7 +689,7 @@ def create_app(target: str | os.PathLike | None = None,
             raise HTTPException(403, BLOCKED)
         try:
             profiles.update_settings(
-                conn, user, leaderboard=body.leaderboard,
+                conn, user, leaderboard=body.leaderboard, supporter_badge=body.supporter_badge,
                 display_name=body.display_name or None, clear_name=body.display_name == "")
         except profiles.SettingsError as e:
             raise HTTPException(400, str(e))
