@@ -40,7 +40,7 @@ jobs:
           [[ "$MINUTES" =~ ^[0-9]+$ ]] && [ "$MINUTES" -le 50 ] \
             || { echo "::error::minutes must be a whole number up to 50"; exit 1; }
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
         with:
