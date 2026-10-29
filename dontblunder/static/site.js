@@ -7,6 +7,10 @@
 (() => {
   fetch("/api/site").then((r) => (r.ok ? r.json() : null)).then((site) => {
     if (site && site.donate) document.querySelectorAll("[data-donate]").forEach((el) => { el.hidden = false; });
+    // The footer's changelog link shows the version: "What's new · v0.12.0".
+    if (site && site.version) {
+      document.querySelectorAll("[data-version]").forEach((el) => { el.textContent = `What's new · v${site.version}`; });
+    }
   }).catch(() => {});
   // A floating "Suggestions" button (desktop only: on phones it would cover the
   // board, so there the footer link does the job).
