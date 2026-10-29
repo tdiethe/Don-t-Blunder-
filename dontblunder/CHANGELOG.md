@@ -13,6 +13,13 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.14.0 · 2026-10-29 · Boards and pieces
+### New
+- **Board colours:** Green (as before), Brown, Blue, Grey, Purple, Wood, Coral or Ice.
+- **Six more piece sets:** Merida, Chessnut, Fantasy, Celtic, Spatial and Papercut.
+- Choose them in [Settings](/settings), with a preview. Thanks to the artists:
+  see the [credits](/about#credits).
+
 ## 0.13.1 · 2026-10-29
 ### Changed
 - Signing in now takes you to your profile.

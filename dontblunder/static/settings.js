@@ -5,18 +5,45 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const PROVIDER_LABELS = { lichess: "Lichess", google: "Google", chesscom: "Chess.com" };
 
+const GLYPHS = { K: "♔♚", Q: "♕♛", R: "♖♜", B: "♗♝", N: "♘♞", P: "♙♟" };
+
+function pieceHtml(set, p) {
+  return set.images
+    ? `<span class="pc img" style="background-image:url('${set.images[p]}')"></span>`
+    : `<span class="pc ${p[0]}">${GLYPHS[p[1]][p[0] === "w" ? 0 : 1]}&#xFE0E;</span>`;
+}
+
+// A corner of a board in the chosen colours and pieces, updated as you choose.
+const PREVIEW = [["bR", "bN", "bB", "bQ"], ["bP", "bP", "", ""], ["", "", "wP", "wP"], ["wQ", "wK", "wB", "wN"]];
+
+function renderPreview() {
+  const set = PIECE_SETS[chosenPieceSet()];
+  $("board-preview").innerHTML = PREVIEW.map((row, r) => row.map((p, c) =>
+    `<span class="sq ${(r + c) % 2 ? "d" : "l"}">${p ? pieceHtml(set, p) : ""}</span>`).join("")).join("");
+}
+
+function setupBoard() {
+  const current = chosenBoardTheme();
+  $("board-choices").innerHTML = Object.entries(BOARD_THEMES).map(([key, t]) =>
+    `<label class="board-choice" title="${esc(t.name)}"><input type="radio" name="board" value="${key}"${key === current ? " checked" : ""}>` +
+    `<span class="swatch theme-${key}"${t.light ? ` style="--sw-l:${t.light};--sw-d:${t.dark}"` : ""}><i></i><i></i><i></i><i></i></span>` +
+    `<span class="label">${esc(t.name)}</span></label>`).join("");
+  $("board-choices").addEventListener("change", (e) => {
+    try { localStorage.setItem("dontblunder-board", e.target.value); } catch (_) {}
+    applyBoardTheme(e.target.value);
+  });
+}
+
 function setupPieces() {
   const current = chosenPieceSet();
   const sample = ["wK", "wQ", "wN", "bK", "bQ", "bN"];
-  const glyphs = { wK: "♔", wQ: "♕", wN: "♘", bK: "♚", bQ: "♛", bN: "♞" };
   $("piece-choices").innerHTML = Object.entries(PIECE_SETS).map(([key, set]) =>
     `<label class="piece-choice"><input type="radio" name="pieces" value="${key}"${key === current ? " checked" : ""}>` +
-    `<span class="preview">` + sample.map((p) => set.images
-      ? `<span class="pc img" style="background-image:url('${set.images[p]}')"></span>`
-      : `<span class="pc ${p[0]}">${glyphs[p]}&#xFE0E;</span>`).join("") +
-    `</span><span class="label">${esc(set.name)}</span></label>`).join("");
+    `<span class="preview">` + sample.map((p) => pieceHtml(set, p)).join("") +
+    `</span><span class="label">${esc(set.name)}${set.by ? ` <span class="small">by ${esc(set.by)}</span>` : ""}</span></label>`).join("");
   $("piece-choices").addEventListener("change", (e) => {
     try { localStorage.setItem("dontblunder-pieces", e.target.value); } catch (_) {}
+    renderPreview();
   });
 }
 
@@ -130,7 +157,9 @@ async function offerMerge(acct) {
 }
 
 async function init() {
+  setupBoard();
   setupPieces();
+  renderPreview();
   setupSound();
   const acct = await Account.load();
   acct.render($("account"));

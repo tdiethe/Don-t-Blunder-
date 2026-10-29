@@ -331,6 +331,7 @@ button:disabled { opacity: .55; cursor: default; }
 .piece-choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .piece-choice:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
 .piece-choice .preview { display: flex; gap: 2px; background: var(--light); border-radius: 6px; padding: 4px; }
+.piece-choice .label .small { font-weight: 400; }
 .piece-choice .preview .pc { width: 32px; height: 32px; font-size: 28px; display: inline-flex;
   align-items: center; justify-content: center; }
 .piece-choice .label { font-weight: 600; font-size: 0.92rem; }
@@ -572,3 +573,24 @@ a.supporter:hover { opacity: .8; }
 .merge-card p { margin: 4px 0; }
 .linked li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .linked .linkish { margin-left: auto; }
+
+/* --- Board colours (settings) --- */
+.board-setup { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; margin-bottom: 8px; }
+.board-setup h3 { margin-top: 0; }
+.board-setup > div:last-child { flex: 1 1 260px; min-width: 0; }
+.board-preview { display: grid; grid-template-columns: repeat(4, 44px); grid-template-rows: repeat(4, 44px);
+  border-radius: 6px; overflow: hidden; box-shadow: 0 1px 0 var(--border), 0 10px 24px -14px rgba(0,0,0,.5); flex: none; }
+.board-preview .sq { display: flex; align-items: center; justify-content: center; position: relative; }
+.board-preview .pc { width: 100%; height: 100%; font-size: 34px; display: flex; align-items: center; justify-content: center; }
+.board-choices { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.board-choice { position: relative; display: grid; justify-items: center; gap: 4px; padding: 8px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.board-choice input { position: absolute; opacity: 0; }
+.board-choice:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.board-choice:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.board-choice .swatch { display: grid; grid-template-columns: repeat(2, 20px); grid-template-rows: repeat(2, 20px);
+  border-radius: 4px; overflow: hidden; --sw-l: var(--light); --sw-d: var(--dark); }
+.board-choice .swatch.theme-green { --sw-l: #e8ecd0; --sw-d: #7a945a; }
+.board-choice .swatch i:nth-child(1), .board-choice .swatch i:nth-child(4) { background: var(--sw-l); }
+.board-choice .swatch i:nth-child(2), .board-choice .swatch i:nth-child(3) { background: var(--sw-d); }
+.board-choice .label { font-size: 0.85rem; font-weight: 600; }
