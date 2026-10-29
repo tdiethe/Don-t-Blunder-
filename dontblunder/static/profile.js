@@ -50,8 +50,11 @@ function render(p) {
     stat(`${r.elo}${r.provisional ? "?" : ""}`, `rating <span class="small">± ${r.sigma_elo}</span>`) +
     stat(p.attempts, "rated puzzles") +
     stat(pct(p.passes, p.attempts), "safe") +
+    stat(p.streak.best, "best streak") +
+    (p.streak.current ? stat(p.streak.current, "current streak") : "") +
     stat(p.storm.all_time, "Storm best") +
     (ranks.rating ? stat(`#${ranks.rating}`, `<a href="/leaderboard">rating rank</a>`) : "") +
+    (ranks.streak ? stat(`#${ranks.streak}`, `<a href="/leaderboard#streak">streak rank</a>`) : "") +
     (ranks.storm ? stat(`#${ranks.storm}`, `<a href="/leaderboard#storm">Storm rank</a>`) : "");
 
   if (p.history.length > 1) {

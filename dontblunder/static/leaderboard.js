@@ -10,7 +10,7 @@ const MBML_URL = "https://www.mbmlbook.com/TrueSkill.html";  // Model-Based Mach
 
 function state() {
   const [board, period] = location.hash.slice(1).split("-");
-  return { board: board === "storm" ? "storm" : "rating",
+  return { board: ["storm", "streak"].includes(board) ? board : "rating",
            period: ["all", "week", "day"].includes(period) ? period : "all",
            club: new URLSearchParams(location.search).get("club") || "" };
 }
@@ -29,6 +29,11 @@ function rangeBar(e, scale) {
 function row(e, board, scale) {
   const name = `<a href="/player/${encodeURIComponent(e.player)}">${esc(e.name)}</a>${Account.badge(e)}` +
     (e.you ? ` <span class="small">(you)</span>` : "");
+  if (board === "streak") {
+    return `<tr class="${e.you ? "you" : ""}"><td class="num rank">${e.rank}</td><td>${name}</td>` +
+      `<td class="num value">${e.value}</td>` +
+      `<td class="num small">${e.current ? `${e.current === e.value ? "still going: " : "now "}${e.current}` : ""}</td></tr>`;
+  }
   if (board === "storm") {
     return `<tr class="${e.you ? "you" : ""}"><td class="num rank">${e.rank}</td><td>${name}</td>` +
       `<td class="num value">${e.value}</td><td class="num small">${e.runs} run${e.runs === 1 ? "" : "s"}</td></tr>`;
@@ -63,7 +68,7 @@ function explain(data) {
 
 async function load() {
   const { board, period } = state();
-  for (const b of ["rating", "storm"]) {
+  for (const b of ["rating", "streak", "storm"]) {
     $(`tab-${b}`).setAttribute("aria-selected", String(b === board));
   }
   $("periods").hidden = board !== "storm";
@@ -82,12 +87,15 @@ async function load() {
   $("club-link").hidden = !club;
   $("club-link").href = `/clubs?open=${encodeURIComponent(club)}`;
   document.title = `${data.club ? `${data.club.name} · ` : ""}Leaderboard · Don't Blunder??`;
-  $("note").textContent = data.club
-    ? (board === "rating" ? `Members of ${data.club.name} who have played a rated puzzle.`
-                          : `Best Storm score per member of ${data.club.name}.`)
-    : board === "rating"
-      ? `Signed-in players with at least ${data.min_attempts} rated puzzles.`
-      : "Best Storm score per signed-in player.";
+  const who = data.club ? `member of ${data.club.name}` : "signed-in player";
+  $("note").textContent = board === "streak"
+    ? `Most rated puzzles in a row without an inaccuracy, blunder or timeout, per ${who}. Pausing mid-puzzle ends a streak.`
+    : data.club
+      ? (board === "rating" ? `Members of ${data.club.name} who have played a rated puzzle.`
+                            : `Best Storm score per member of ${data.club.name}.`)
+      : board === "rating"
+        ? `Signed-in players with at least ${data.min_attempts} rated puzzles.`
+        : "Best Storm score per signed-in player.";
   $("explain").hidden = board !== "rating";
   if (board === "rating") $("explain").innerHTML = explain(data);
   const all = data.entries.concat(data.you ? [data.you] : []);
@@ -100,12 +108,16 @@ async function load() {
     ? (board === "rating"
       ? `<tr><td class="num">#</td><td>Player</td><td class="num"><a href="${TRUESKILL_URL}" target="_blank" rel="noopener" ` +
         `title="TrueSkill on Wikipedia: rating − 3σ">TrueSkill</a></td><td class="range-cell">Rating ± 3σ</td><td></td></tr>`
-      : `<tr><td class="num">#</td><td>Player</td><td class="num">Best</td><td></td></tr>`) +
+      : board === "streak"
+        ? `<tr><td class="num">#</td><td>Player</td><td class="num">Best streak</td><td class="num">Current</td></tr>`
+        : `<tr><td class="num">#</td><td>Player</td><td class="num">Best</td><td></td></tr>`) +
       data.entries.map((e) => row(e, board, scale)).join("") +
       (data.you ? `<tr class="gap"><td colspan="${cols}">…</td></tr>` + row(data.you, board, scale) : "")
     : "";
   $("empty").hidden = data.entries.length > 0;
-  $("empty").textContent = data.club
+  $("empty").textContent = board === "streak"
+    ? "No streaks yet. Get a few puzzles right in a row to be first!"
+    : data.club
     ? (board === "rating" ? "Nobody in this club has played a rated puzzle yet. Share the invite link and get going!"
                           : "No Storm scores in this club yet. Be the first!")
     : board === "rating"
@@ -124,8 +136,8 @@ async function load() {
 async function init() {
   const acct = await Account.load();
   acct.render($("account"));
-  for (const b of ["rating", "storm"]) {
-    $(`tab-${b}`).onclick = () => { location.hash = b === "storm" ? `storm-${state().period}` : "rating"; };
+  for (const b of ["rating", "streak", "storm"]) {
+    $(`tab-${b}`).onclick = () => { location.hash = b === "storm" ? `storm-${state().period}` : b; };
   }
   $("periods").onclick = (e) => {
     const p = e.target.closest("[data-period]")?.dataset.period;

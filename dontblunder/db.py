@@ -308,6 +308,10 @@ MIGRATIONS = {
         "blocked_reason TEXT",
         "supporter_since DOUBLE PRECISION",  # unix time an admin marked them as a donor (NULL: not)
         "supporter_badge INTEGER NOT NULL DEFAULT 1",  # supporters can hide the badge
+        # Rated puzzles passed in a row (see service.update_streak).
+        "current_streak INTEGER NOT NULL DEFAULT 0",
+        "best_streak INTEGER NOT NULL DEFAULT 0",
+        "best_streak_at DOUBLE PRECISION",  # unix time the best streak was reached
     ],
     "positions": [
         "disabled INTEGER NOT NULL DEFAULT 0",  # taken out of play by an admin (or a recheck)

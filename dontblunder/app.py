@@ -159,6 +159,7 @@ def create_app(target: str | os.PathLike | None = None,
                 with first.setup_lock():  # one instance at a time (Postgres)
                     first.init_schema()  # creates/migrates the schema if needed
                     seed_demo_if_empty(first)  # only with SEED_DEMO=1 and no puzzles yet
+                    service.backfill_streaks_once(first)
             except Exception as e:  # retried on the next request
                 log.exception("database setup failed")
                 raise HTTPException(
@@ -573,7 +574,9 @@ def create_app(target: str | os.PathLike | None = None,
             if info is None:
                 raise HTTPException(404, "No such club, or you're not a member.")
         club_id = info["id"] if info else None
-        if board == "storm":
+        if board == "streak":
+            out = profiles.streak_board(conn, user, club_id=club_id)
+        elif board == "storm":
             out = profiles.storm_board(conn, period if period in profiles.PERIODS else "all", user,
                                        club_id=club_id)
         else:
@@ -790,6 +793,7 @@ def create_app(target: str | os.PathLike | None = None,
             "classification": res.classification,
             "loss": res.loss,
             "rated": res.rated,
+            "streak": res.streak,
             "time": {"limit": res.time_limit, "used": round(res.time_used, 2),
                      "timed_out": res.timed_out, "scored_at": res.scored_at,
                      "expected_pass": round(timemodel.pass_probability(

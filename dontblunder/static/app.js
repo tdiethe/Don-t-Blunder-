@@ -179,7 +179,7 @@ function pause() {
   blankBoard();
   $("pause").hidden = true;
   $("prompt").innerHTML = `<h2>Paused</h2><p>${live
-    ? "That position is set aside: it won't count either way."
+    ? "That position is set aside: it won't count for your rating, but it does end your streak."
     : "Take your time."} Resume when you're ready: there's a countdown first.</p>`;
   $("overlay").hidden = false;
   $("overlay").innerHTML = `<div class="paused"><p>Paused</p><button id="resume" type="button">Resume</button></div>`;
@@ -251,8 +251,12 @@ async function submit(uci) {
   const seen = g.occurrences > 1 ? ` This exact blunder appears in ${g.occurrences} games.` : "";
   Sounds.play(r.time.timed_out ? "fail" : r.outcome);
   $("result").className = `result ${r.outcome}`;
+  const st = r.streak;
+  const streakLine = !st ? ""
+    : st.current >= 2 ? `<p class="streak-line">🔥 <b>${st.current} in a row</b>${st.new_best ? " · new personal best!" : ` · best ${st.best}`}</p>`
+    : st.ended >= 2 ? `<p class="streak-line small">That ends a streak of ${st.ended}. Best: ${st.best}.</p>` : "";
   $("result").innerHTML =
-    `<h2>${title}</h2><p>${sub}</p>` +
+    `<h2>${title}</h2><p>${sub}</p>${streakLine}` +
     (mine
       ? `<p>You played <b>${mine.san}</b> (${fmtEval(mine)}, −${mine.loss.toFixed(1)}% win chance)` +
         ` in ${r.time.used.toFixed(1)}s of ${r.time.limit}s.`

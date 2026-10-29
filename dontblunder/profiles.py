@@ -93,8 +93,9 @@ def _entries(conn: Connection, rows: list[dict], value_key: str, me: dict | None
             "player": r["public_id"] or ensure_public_id(conn, r["id"]),
             "value": r[value_key], "you": bool(me and me["id"] == r["id"]), "supporter": shows_badge(r),
             **({"elo": r["elo"], "sd": r["sd"], "attempts": r["attempts"],
-                "provisional": r["sigma"] > PROVISIONAL_SIGMA}
-               if value_key == "score" else {"runs": r["runs"]}),
+                "provisional": r["sigma"] > PROVISIONAL_SIGMA} if value_key == "score"
+               else {"current": r["current_streak"]} if value_key == "best_streak"
+               else {"runs": r["runs"]}),
         })
     return out
 
@@ -161,6 +162,22 @@ def storm_board(conn: Connection, period: str = "all", me: dict | None = None,
     return {"entries": entries, "you": you, "total": len(rows), "period": period}
 
 
+def streak_board(conn: Connection, me: dict | None = None, top: int = TOP,
+                 club_id: str | None = None) -> dict:
+    """Longest runs of rated puzzles passed in a row; ties go to whoever got there first."""
+    who, args = _population(club_id)
+    rows = conn.execute(
+        f"""SELECT * FROM users WHERE id IN ({who}) AND best_streak > 0
+            ORDER BY best_streak DESC, best_streak_at ASC""", args).fetchall()
+    entries = _entries(conn, rows[:top], "best_streak", me)
+    you = None
+    if me:
+        mine = next((i for i, r in enumerate(rows) if r["id"] == me["id"]), None)
+        if mine is not None and mine >= top:
+            you = _entries(conn, [rows[mine]], "best_streak", me, mine + 1)[0]
+    return {"entries": entries, "you": you, "total": len(rows)}
+
+
 def _rank(board: dict, me: dict) -> int | None:
     if board["you"]:
         return board["you"]["rank"]
@@ -188,12 +205,15 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
         "history": history,  # [{n, elo, sd}]: rating and its uncertainty after n puzzles
         **extremes,
         "storm": {k: records[k] for k in ("all_time", "today", "runs")},
+        "streak": {"current": user["current_streak"], "best": user["best_streak"],
+                   "best_at": user["best_streak_at"]},
         "accounts": [{"provider": i["provider"], "username": i["username"]}
                      for i in ids if i["provider"] in CHESS_SITES],
     }
     if ids and user["leaderboard"]:
         out["ranks"] = {"rating": _rank(rating_board(conn, user), user),
-                        "storm": _rank(storm_board(conn, "all", user), user)}
+                        "storm": _rank(storm_board(conn, "all", user), user),
+                        "streak": _rank(streak_board(conn, user), user) if user["best_streak"] else None}
     if not private:
         return out
 

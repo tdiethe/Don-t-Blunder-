@@ -90,7 +90,7 @@ def test_public_profiles_hide_private_things(site):
     conn, people = site
     alice_id, alice = people["alice"]
     mine = alice.get("/api/profile").json()
-    assert mine["name"] == "alice" and mine["ranks"] == {"rating": 1, "storm": 1}
+    assert mine["name"] == "alice" and mine["ranks"] == {"rating": 1, "storm": 1, "streak": None}
     assert mine["storm"]["all_time"] == 20 and "recent" in mine and "clocks" in mine
     public = TestClient(alice.app).get(f"/api/players/{mine['player']}")
     assert public.status_code == 200
