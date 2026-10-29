@@ -62,3 +62,6 @@ function showSignIn() {
   el.querySelector("a")?.focus({ preventScroll: true });
 }
 window.addEventListener("hashchange", showSignIn);
+
+$("share-site").innerHTML = Share.html({ text: "Chess puzzles from real blunders: find a move that doesn't lose. Free, no ads." });
+Share.wire($("share-site"));

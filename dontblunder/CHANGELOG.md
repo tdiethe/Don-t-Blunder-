@@ -13,6 +13,14 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.16.0 · 2026-10-29 · Sharing
+### New
+- **Share** to WhatsApp, X, Facebook, Bluesky, Reddit or email (or your phone's
+  share sheet): after a puzzle, your Puzzle Storm score, a new badge, your
+  profile, or the site itself to your club.
+- Links to the site now show a proper preview card, and a shared profile shows
+  the player's name, rating and best streak.
+
 ## 0.15.0 · 2026-10-29 · Badges
 ### New
 - **Badges** on your profile, with progress towards the next one:

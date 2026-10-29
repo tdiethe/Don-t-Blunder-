@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import mimetypes
 import os
+import re
 import secrets
 import threading
 import urllib.parse
@@ -50,6 +51,26 @@ def public_base(request: Request) -> str:
     proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
     host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
     return f"{proto}://{host}"
+
+
+_PAGES: dict[str, str] = {}
+
+
+def html_page(request: Request, name: str, og: dict | None = None, extra: dict | None = None) -> HTMLResponse:
+    """A page from static/, with its link-preview tags pointing at this site
+    (they need absolute URLs). ``og`` overrides the preview's title/description;
+    ``extra`` fills other {{PLACEHOLDERS}}."""
+    if name not in _PAGES:
+        _PAGES[name] = (STATIC / name).read_text(encoding="utf-8")
+    out = _PAGES[name]
+    base = public_base(request)
+    out = out.replace("{{ORIGIN}}", escape(base)).replace("{{URL}}", escape(base + request.url.path))
+    for key, value in (og or {}).items():
+        out = re.sub(rf'(<meta property="og:{key}" content=")[^"]*(">)',
+                     lambda m: m.group(1) + escape(value) + m.group(2), out, count=1)
+    for key, value in (extra or {}).items():
+        out = out.replace("{{" + key + "}}", value)
+    return HTMLResponse(out)
 
 
 class ImportIn(BaseModel):
@@ -486,12 +507,12 @@ def create_app(target: str | os.PathLike | None = None,
         return {"version": changelog.version(), "releases": changelog.releases()}
 
     @app.get("/changelog")
-    def changelog_page():
-        return FileResponse(STATIC / "changelog.html")
+    def changelog_page(request: Request):
+        return html_page(request, "changelog.html")
 
     @app.get("/donate")
-    def donate():
-        return FileResponse(STATIC / "donate.html")  # the page reads the link from /api/site
+    def donate(request: Request):
+        return html_page(request, "donate.html")  # the page reads the link from /api/site
 
     @app.get("/donate/qr.svg")
     def donate_qr():
@@ -526,8 +547,8 @@ def create_app(target: str | os.PathLike | None = None,
         return {"id": row["id"]}
 
     @app.get("/feedback")
-    def feedback_page():
-        return FileResponse(STATIC / "feedback.html")
+    def feedback_page(request: Request):
+        return html_page(request, "feedback.html")
 
     # --- Admin (see admin.py). Every route 404s for non-admins. ---------------
 
@@ -630,8 +651,8 @@ def create_app(target: str | os.PathLike | None = None,
         return admin.log(conn, offset)
 
     @app.get("/admin")
-    def admin_page(me=Depends(admin_user)):
-        return FileResponse(STATIC / "admin.html")
+    def admin_page(request: Request, me=Depends(admin_user)):
+        return html_page(request, "admin.html")
 
     @app.get("/api/leaderboard")
     def leaderboard(board: str = "rating", period: str = "all", club: str = "",
@@ -890,63 +911,72 @@ def create_app(target: str | os.PathLike | None = None,
         }
 
     @app.get("/")
-    def landing():
-        return FileResponse(STATIC / "index.html")
+    def landing(request: Request):
+        return html_page(request, "index.html")
 
     @app.get("/play")
-    def play():
-        return FileResponse(STATIC / "play.html")
+    def play(request: Request):
+        return html_page(request, "play.html")
 
     @app.get("/leaderboard")
-    def leaderboard_page():
-        return FileResponse(STATIC / "leaderboard.html")
+    def leaderboard_page(request: Request):
+        return html_page(request, "leaderboard.html")
 
     @app.get("/about")
-    def about_page():
-        return FileResponse(STATIC / "about.html")
+    def about_page(request: Request):
+        return html_page(request, "about.html")
 
     @app.get("/clubs")
-    def clubs_page():
-        return FileResponse(STATIC / "clubs.html")
+    def clubs_page(request: Request):
+        return html_page(request, "clubs.html")
 
     @app.get("/join/{code}")
-    def club_join_page(code: str):
-        return FileResponse(STATIC / "clubs.html")  # the page reads the code from its URL
+    def club_join_page(request: Request, code: str):
+        return html_page(request, "clubs.html")  # the page reads the code from its URL
 
     @app.get("/settings")
-    def settings_page():
-        return FileResponse(STATIC / "settings.html")
+    def settings_page(request: Request):
+        return html_page(request, "settings.html")
 
     @app.get("/profile")
-    def profile_page():
-        return FileResponse(STATIC / "profile.html")
+    def profile_page(request: Request):
+        return html_page(request, "profile.html")
 
     @app.get("/player/{public_id}")
-    def player_page(public_id: str):
-        return FileResponse(STATIC / "profile.html")  # the page reads the id from its URL
+    def player_page(request: Request, public_id: str, conn=Depends(get_conn)):
+        # The page reads the id from its URL; the link preview names the player.
+        p = profiles.public_profile(conn, public_id)
+        og = None
+        if p:
+            bits = [f"Rating {p['rating']['elo']}{'?' if p['rating']['provisional'] else ''}",
+                    f"{p['passes']} puzzles solved"]
+            if p["streak"]["best"]:
+                bits.append(f"best streak {p['streak']['best']}")
+            og = {"title": f"{p['name']} on Don't Blunder??",
+                  "description": " · ".join(bits) + ". Chess training from real blunders."}
+        return html_page(request, "profile.html", og=og)
 
     @app.get("/storm")
-    def storm_page():
-        return FileResponse(STATIC / "storm.html")
+    def storm_page(request: Request):
+        return html_page(request, "storm.html")
 
     @app.get("/import")
-    def import_page():
-        return FileResponse(STATIC / "import.html")
+    def import_page(request: Request):
+        return html_page(request, "import.html")
 
-    def legal_page(name: str) -> HTMLResponse:
+    def legal_page(request: Request, name: str) -> HTMLResponse:
         contact = os.environ.get("CONTACT_EMAIL", "").strip()
-        html = (STATIC / f"{name}.html").read_text(encoding="utf-8")
         contact_html = (f'<a href="mailto:{escape(contact)}">{escape(contact)}</a>' if contact
                         else "the contact address that will be published on this page")
-        return HTMLResponse(html.replace("{{CONTACT}}", contact_html))
+        return html_page(request, f"{name}.html", extra={"CONTACT": contact_html})
 
     @app.get("/terms")
-    def terms():
-        return legal_page("terms")
+    def terms(request: Request):
+        return legal_page(request, "terms")
 
     @app.get("/privacy")
-    def privacy():
-        return legal_page("privacy")
+    def privacy(request: Request):
+        return legal_page(request, "privacy")
 
     # Browsers and home-screen installs look for these at the site root.
     @app.get("/favicon.ico", include_in_schema=False)
