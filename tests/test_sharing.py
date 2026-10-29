@@ -60,3 +60,15 @@ def test_legal_pages_still_show_the_contact(client, monkeypatch):
     monkeypatch.setenv("CONTACT_EMAIL", "hello@example.org")
     html = client.get("/privacy").text
     assert "mailto:hello@example.org" in html and "{{CONTACT}}" not in html
+
+
+def test_share_icons_are_embedded_and_credited():
+    from pathlib import Path
+
+    static = Path(__file__).resolve().parent.parent / "dontblunder" / "static"
+    js = (static / "share.js").read_text()
+    icons = set(re.findall(r'^  "([a-z-]+)": \["0 0 \d+ \d+", "M[^"]+"\],$', js, re.M))
+    used = set(re.findall(r'\["\w+", "([a-z-]+)", `', js)) | {"link", "share-nodes"}
+    assert used <= icons and len(icons) == 8
+    assert "<script" not in js.split("const Share")[0]  # just path data
+    assert "Font Awesome" in (static / "about.html").read_text() and "CC BY 4.0" in js
