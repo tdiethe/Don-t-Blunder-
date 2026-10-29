@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (accounts, admin, auth, clubs, db, feedback, imports, profiles, security, service,
+from . import (accounts, admin, auth, changelog, clubs, db, feedback, imports, profiles, security, service,
                storm, timemodel, trueskill)
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
@@ -245,6 +245,7 @@ def create_app(target: str | os.PathLike | None = None,
     def health():
         """Deployment status, safe to share: never includes the database URL."""
         info = {
+            "version": changelog.version(),
             "database": "postgres" if db.is_postgres(target) else ("none" if config_error else "sqlite"),
             "seed_demo": os.environ.get("SEED_DEMO", "").lower() in ("1", "true", "yes"),
             "ok": False, "positions": None, "error": config_error,
@@ -416,7 +417,16 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/api/site")
     def site():
         url = donate_url()
-        return {"donate": url is not None, "donate_url": url, "donate_via": donate_via(url) if url else None}
+        return {"donate": url is not None, "donate_url": url, "donate_via": donate_via(url) if url else None,
+                "version": changelog.version()}
+
+    @app.get("/api/changelog")
+    def changelog_api():
+        return {"version": changelog.version(), "releases": changelog.releases()}
+
+    @app.get("/changelog")
+    def changelog_page():
+        return FileResponse(STATIC / "changelog.html")
 
     @app.get("/donate")
     def donate():

@@ -1,0 +1,101 @@
+# Changelog
+
+What's new on Don't Blunder??, newest first. The site is shown at /changelog.
+
+Versions are MAJOR.MINOR.PATCH (semantic versioning):
+
+- **PATCH** (0.11.0 → 0.11.1): fixes.
+- **MINOR** (0.11.1 → 0.12.0): new features, or changes you'll notice.
+- **MAJOR** (0.x → 1.0): big changes to how things work for players, such as a
+  rating reset. While the site is in beta it stays at 0.x; 1.0 is the public launch.
+
+To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
+`### New`, `### Changed` or `### Fixed` lists, written for players) and set the
+same version in pyproject.toml. A test checks they match.
+
+## 0.12.0 · 2026-10-29 · Changelog
+### New
+- This page: what's changed and when. The version number is in every page's footer.
+
+## 0.11.0 · 2026-10-29 · Streaks
+### New
+- **Streaks:** rated puzzles right in a row. After each puzzle you'll see your
+  streak ("🔥 5 in a row"), and your profile shows your best and current streak.
+- A **Streaks** leaderboard, for everyone or for your club.
+
+### Changed
+- Pausing in the middle of a puzzle now ends your streak (it still doesn't
+  affect your rating).
+
+## 0.10.0 · 2026-10-28 · Supporters
+### New
+- A [donate page](/donate) with a QR code, for anyone who'd like to help keep the site running.
+- Supporters get a **♥** next to their name on leaderboards, club pages and their
+  profile. Prefer to give quietly? You can hide it in [Settings](/settings).
+
+## 0.9.0 · 2026-10-28 · Fairer grading and ratings
+### Fixed
+- Some puzzles graded good moves as mistakes, because one engine line was
+  overrated and every move is compared with the best one. The top moves of every
+  puzzle are now double-checked with a deeper search, and older puzzles are being
+  re-checked; past attempts on them are regraded.
+- Ratings had learned that more thinking time makes you *worse*. Every attempt is
+  now rated against the clock it was given, and all ratings were recomputed.
+  [Why](/about#clock).
+
+## 0.8.0 · 2026-10-27 · About
+### New
+- An [About page](/about): where the puzzles come from, what counts as a
+  blunder, how TrueSkill ratings and the leaderboard work.
+
+## 0.7.1 · 2026-10-27
+### Fixed
+- Signing in could fail with a database error just after an update.
+
+## 0.7.0 · 2026-10-27 · Clubs
+### New
+- **[Clubs](/clubs):** a private leaderboard for your chess club or friends.
+  Start one and share its invite link.
+- "How to play" on the home page.
+- Tens of thousands more puzzles from the lichess database.
+
+## 0.6.0 · 2026-10-27 · Countdown, pause and smarter puzzle choice
+### New
+- A 3, 2, 1, Go! countdown before each puzzle, and a pause button.
+- A Suggestions button on every page.
+
+### Changed
+- Puzzles are now picked so you'll get about 6 in 10, with some chosen to pin
+  down newer puzzles' ratings.
+
+## 0.5.0 · 2026-10-27 · Leaderboards and profiles
+### New
+- Leaderboards for rating and Puzzle Storm, ranked by a cautious TrueSkill score
+  (rating − 3σ), so a lucky streak can't put you on top.
+- Profile pages with your rating graph, peak and lowest rating.
+- A Settings page: piece sets, sound, your display name.
+
+## 0.4.0 · 2026-10-27 · Game modes
+### New
+- Clock choices: varied (5–45 s), fixed 10, 15 or 30 s, or adaptive.
+- **Puzzle Storm:** three minutes, puzzles getting harder as you go.
+
+## 0.3.0 · 2026-10-27 · Your own games
+### New
+- [Import your games](/import) from Lichess or Chess.com and practise on your own
+  blunders, or mix them with everyone else's.
+- Sounds for moves, captures and results.
+
+## 0.2.0 · 2026-10-26 · Accounts
+### New
+- Sign in with Lichess, Google or Chess.com to keep your rating across devices
+  (or play as a guest).
+- A new home page and look.
+- New puzzles are mined from the lichess open database every day.
+- Terms of service and a privacy policy.
+
+## 0.1.0 · 2026-10-25 · First version
+### New
+- Puzzles from real games where the player blundered: find a move that doesn't.
+  Stockfish checks every legal move, so any safe move counts.
+- TrueSkill ratings for you and for every puzzle, with a clock.

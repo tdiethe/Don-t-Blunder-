@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Changelog · Don't Blunder??</title>
+  <meta name="description" content="What's new on Don't Blunder??: every change, newest first.">
+  <link rel="stylesheet" href="/static/fonts/fonts.css">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/static/brand/favicon-16.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/brand/app-icon-192.png">
+  <link rel="apple-touch-icon" href="/static/brand/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#15171C">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script defer src="/_vercel/speed-insights/script.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="/" aria-label="Don't Blunder?? home">
+      <img class="app-icon" src="/static/brand/app-icon-192.png" width="192" height="192" alt="">
+      <picture>
+        <source srcset="/static/brand/dont-blunder-logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img class="wordmark" src="/static/brand/dont-blunder-logo.svg" width="765" height="104" alt="Don't Blunder??">
+      </picture>
+    </a>
+    <div id="account" class="account"></div>
+  </header>
+
+  <main class="legal changelog">
+  <h1>Changelog</h1>
+  <p class="updated" id="current"></p>
+  <p>What's new, newest first. Versions are numbered MAJOR.MINOR.PATCH: the last number
+    goes up for fixes, the middle one for new features, and the first for big changes to how
+    things work for players. While the site is in beta it stays at 0.x.</p>
+  <div id="releases" aria-live="polite"><p class="small">Loading…</p></div>
+  <p class="small">Something you'd like to see next? <a href="/feedback">Send a suggestion</a>.</p>
+</main>
+
+  <footer>
+    <p class="site-links"><a href="/feedback">Suggestions</a><a href="/about">About</a><a href="/changelog" data-version>Changelog</a><a href="/donate" data-donate hidden>Donate</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></p>
+  </footer>
+  <script src="/static/account.js"></script>
+  <script src="/static/changelog.js"></script>
+  <script src="/static/site.js"></script>
+</body>
+</html>

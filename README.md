@@ -253,3 +253,5 @@ This repo is Apache-2.0. It uses `python-chess` (GPL-3.0) on the server side
 and calls Stockfish (GPL-3.0) as a separate process. That's fine for a hosted
 web app, but think about it before distributing binaries (e.g. a bundled
 mobile engine). The frontend has no third-party dependencies.
+
+What's changed: see the [changelog](dontblunder/CHANGELOG.md) (also at `/changelog` on the site). How versions work and how to release: [docs/releasing.md](docs/releasing.md).
