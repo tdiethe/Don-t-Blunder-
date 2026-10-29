@@ -594,3 +594,19 @@ a.supporter:hover { opacity: .8; }
 .board-choice .swatch i:nth-child(1), .board-choice .swatch i:nth-child(4) { background: var(--sw-l); }
 .board-choice .swatch i:nth-child(2), .board-choice .swatch i:nth-child(3) { background: var(--sw-d); }
 .board-choice .label { font-size: 0.85rem; font-weight: 600; }
+
+/* --- Badges --- */
+.badges { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.badge { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 10px; background: var(--bg); }
+.badge .icon, .next-badge .icon { font-size: 1.6rem; line-height: 1; flex: none; width: 1.6em; text-align: center; }
+.badge b { display: block; }
+.badge .small { display: block; }
+.next-badges h3 { margin: 18px 0 8px; }
+.next-badge { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.next-badge .icon { opacity: .55; filter: grayscale(.6); font-size: 1.3rem; }
+.next-badge .what { flex: 1; min-width: 0; }
+.next-badge .bar { display: block; height: 6px; border-radius: 3px; background: var(--border); margin-top: 4px; overflow: hidden; }
+.next-badge .bar span { display: block; height: 100%; background: var(--accent); }
+.next-badge .num { white-space: nowrap; }
+.badge-line { background: var(--panel); border-left: 3px solid var(--accent); padding: 6px 10px; border-radius: 0 8px 8px 0; }

@@ -19,7 +19,7 @@ import re
 import secrets
 import time
 
-from . import storm, trueskill
+from . import badges, storm, trueskill
 from .db import Connection
 
 MIN_RATED = 10  # rated attempts before appearing on the rating leaderboard
@@ -210,6 +210,7 @@ def profile(conn: Connection, user: dict, private: bool) -> dict:
         "accounts": [{"provider": i["provider"], "username": i["username"]}
                      for i in ids if i["provider"] in CHESS_SITES],
     }
+    out["badges"] = badges.badges(conn, user, public=not private)
     if ids and user["leaderboard"]:
         out["ranks"] = {"rating": _rank(rating_board(conn, user), user),
                         "storm": _rank(storm_board(conn, "all", user), user),

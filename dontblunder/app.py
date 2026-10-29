@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (accounts, admin, auth, changelog, clubs, db, feedback, imports, profiles, security, service,
+from . import (accounts, admin, auth, badges, changelog, clubs, db, feedback, imports, profiles, security, service,
                storm, timemodel, trueskill)
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
@@ -845,6 +845,7 @@ def create_app(target: str | os.PathLike | None = None,
     @app.post("/api/puzzle/{position_id}/attempt")
     def attempt(position_id: int, body: AttemptIn, user=Depends(current_user),
                 conn=Depends(get_conn)):
+        had = badges.earned_ids(conn, user)
         try:
             res = service.submit_attempt(conn, user, position_id, body.uci, body.ticket,
                                          body.time_used)
@@ -865,6 +866,9 @@ def create_app(target: str | os.PathLike | None = None,
             "loss": res.loss,
             "rated": res.rated,
             "streak": res.streak,
+            # Badges this attempt earned (the result panel announces them).
+            "new_badges": [b for b in badges.badges(conn, accounts.get_user(conn, user["id"]))["earned"]
+                           if b["id"] not in had] if res.rated else [],
             "time": {"limit": res.time_limit, "used": round(res.time_used, 2),
                      "timed_out": res.timed_out, "scored_at": res.scored_at,
                      "expected_pass": round(timemodel.pass_probability(

@@ -31,6 +31,25 @@ function chartSection(p) {
   RatingChart.attach($("chart"), pts);
 }
 
+function renderBadges(b) {
+  if (!b) return;
+  $("badges-section").hidden = !(b.earned.length || (own && b.next.length));
+  $("badges").innerHTML = b.earned.length
+    ? b.earned.map((x) => `<div class="badge" title="${esc(x.desc)}"><span class="icon" aria-hidden="true">${x.icon}</span>
+        <span><b>${esc(x.name)}</b><span class="small">${esc(x.desc)}</span></span></div>`).join("")
+    : `<p class="small">${own ? "No badges yet: they come with milestones, below." : "No badges yet."}</p>`;
+  if (own && b.next.length) {
+    $("next-badges").hidden = false;
+    $("next-badges").innerHTML = `<h3>Next up</h3>` + b.next.map((x) => {
+      const pct = Math.max(0, Math.min(100, Math.round((100 * x.have) / x.need)));
+      return `<div class="next-badge"><span class="icon" aria-hidden="true">${x.icon}</span>
+        <span class="what"><b>${esc(x.name)}</b>
+          <span class="bar" role="img" aria-label="${pct}%"><span style="width:${pct}%"></span></span></span>
+        <span class="small num">${x.have.toLocaleString()} / ${x.need.toLocaleString()}${x.unit ? ` ${esc(x.unit)}` : ""}</span></div>`;
+    }).join("");
+  }
+}
+
 function render(p) {
   document.title = `${p.name} · Don't Blunder??`;
   $("head").hidden = false;
@@ -60,6 +79,8 @@ function render(p) {
     (ranks.rating ? stat(`#${ranks.rating}`, `<a href="/leaderboard">rating rank</a>`) : "") +
     (ranks.streak ? stat(`#${ranks.streak}`, `<a href="/leaderboard#streak">streak rank</a>`) : "") +
     (ranks.storm ? stat(`#${ranks.storm}`, `<a href="/leaderboard#storm">Storm rank</a>`) : "");
+
+  renderBadges(p.badges);
 
   if (p.history.length > 1) {
     $("chart-section").hidden = false;
