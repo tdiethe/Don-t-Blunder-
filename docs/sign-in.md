@@ -1,8 +1,20 @@
 # Sign-in
 
 Players can play as a **guest** (no account) or sign in. A guest's first sign-in
-turns their guest progress into the account, and signing in with a second
-provider links it to the same player. Sessions are random tokens stored in the
+turns their guest progress into the account.
+
+**Linking.** A signed-in player can link more ways to sign in (Settings → Ways
+to sign in → Link Google / Lichess / Chess.com), in any order: start with Google
+and add Lichess later, or the other way round. After that, any of them signs in
+to the same player, on any device. They can unlink one as long as another
+remains.
+
+**Merging.** If the account being linked already has its own Don't Blunder??
+account (say Google on a laptop and Lichess on a phone), the player stays signed
+in and Settings asks whether to merge the two. Merging moves everything across
+(puzzles played, Storm runs, imports, clubs, supporter status; a puzzle both
+had rated counts only the first time), then recomputes ratings and streaks.
+Declining leaves both accounts as they were. Offers expire after 15 minutes. Sessions are random tokens stored in the
 database, so "Sign out" really ends them. No secret key needs configuring.
 
 | Provider | Status | Setup |
@@ -19,14 +31,18 @@ tokens are revoked immediately after reading the account.
 1. [Google Cloud Console](https://console.cloud.google.com/) → create or pick a
    project → **APIs & Services → OAuth consent screen**: set it to *External*,
    app name "Don't Blunder??", your email. No scopes beyond the defaults are
-   needed.
+   needed (we ask only for `openid profile`: an id and a name, no email).
+   Then **publish the app** (OAuth consent screen → *Publish app*). In
+   "Testing" mode only the test users you list can sign in. With just these
+   basic scopes, Google doesn't require verification.
 2. **APIs & Services → Credentials → Create credentials → OAuth client ID** →
    type **Web application**. Under *Authorized redirect URIs* add
    `https://don-t-blunder.vercel.app/auth/google/callback` (and the same path on
    any custom domain).
 3. In Vercel → project → **Settings → Environment Variables**, add
    `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then redeploy. A "Sign in with
-   Google" button appears on the entry page.
+   Google" button appears on the entry page, and "Link Google" in Settings.
+   `/api/auth/providers` lists the providers that are switched on.
 
 ## Chess.com
 

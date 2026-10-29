@@ -87,6 +87,10 @@ class PuzzleAdminIn(BaseModel):
     reason: str = ""
 
 
+class UnlinkIn(BaseModel):
+    provider: str
+
+
 class ClubIn(BaseModel):
     name: str | None = None
     new_code: bool = False
@@ -327,13 +331,70 @@ def create_app(target: str | os.PathLike | None = None,
                 p.revoke(p, tokens["access_token"])
 
         current = resolve_user(request, Response(), conn, create=False)
-        user_id = accounts.sign_in(conn, key, profile, current)
+        result = accounts.sign_in_detail(conn, key, profile, current)
+        if result.merge_token:  # that account is someone else's: stay put, offer a merge
+            resp = RedirectResponse(f"/settings?merge={result.merge_token}", 303)
+            resp.delete_cookie(OAUTH_COOKIE, path="/auth")
+            return resp
+        user_id = result.user_id
         accounts.end_session(conn, request.cookies.get(SESSION_COOKIE))
         resp = RedirectResponse(urllib.parse.unquote(parts[3]), 303)
         set_session_cookie(resp, request, accounts.start_session(conn, user_id))
         resp.delete_cookie(OAUTH_COOKIE, path="/auth")
         resp.delete_cookie(LEGACY_COOKIE)
         return resp
+
+    # --- Linked accounts: merging and unlinking ------------------------------
+
+    def signed_in_player(user, conn):
+        if not user or not accounts.identities(conn, user["id"]):
+            raise HTTPException(403, "Sign in first.")
+        if user["blocked_at"] is not None:
+            raise HTTPException(403, BLOCKED)
+        return user
+
+    def account_summary(conn, user_id: str) -> dict:
+        u = accounts.get_user(conn, user_id)
+        ids = accounts.identities(conn, user_id)
+        return {"name": profiles.public_name(u, ids), "rating": rating_json(Rating(u["mu"], u["sigma"])),
+                "attempts": u["attempts"], "best_streak": u["best_streak"],
+                "accounts": [{"provider": i["provider"], "label": accounts.PROVIDER_NAMES.get(i["provider"], i["provider"]),
+                              "username": i["username"]} for i in ids]}
+
+    @app.get("/api/account/merge/{token}")
+    def merge_offer(token: str, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = signed_in_player(user, conn)
+        try:
+            req = accounts.merge_request(conn, token, user["id"])
+        except accounts.AccountError as e:
+            raise HTTPException(404, str(e))
+        return {"provider": accounts.PROVIDER_NAMES.get(req["provider"], req["provider"]),
+                "keep": account_summary(conn, req["keep_id"]), "other": account_summary(conn, req["drop_id"])}
+
+    @app.post("/api/account/merge/{token}")
+    def merge_accept(token: str, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = signed_in_player(user, conn)
+        try:
+            req = accounts.merge_request(conn, token, user["id"])
+            accounts.merge_users(conn, req["keep_id"], req["drop_id"])
+        except accounts.AccountError as e:
+            raise HTTPException(404, str(e))
+        return {"ok": True, "you": account_summary(conn, user["id"])}
+
+    @app.post("/api/account/merge/{token}/cancel")
+    def merge_cancel(token: str, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = signed_in_player(user, conn)
+        accounts.cancel_merge(conn, token, user["id"])
+        return {"ok": True}
+
+    @app.post("/api/account/unlink")
+    def unlink_account(body: UnlinkIn, user=Depends(optional_user), conn=Depends(get_conn)):
+        user = signed_in_player(user, conn)
+        try:
+            accounts.unlink(conn, user["id"], body.provider)
+        except accounts.AccountError as e:
+            raise HTTPException(400, str(e))
+        return {"ok": True}
 
     @app.post("/auth/logout")
     def logout(request: Request, conn=Depends(get_conn)):

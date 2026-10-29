@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from fastapi.testclient import TestClient
 
-from dontblunder import auth, db
+from dontblunder import accounts, auth, db
 from dontblunder.app import create_app
 
 from .test_app import FEN
@@ -231,3 +231,107 @@ def test_legacy_cookie_is_migrated_to_a_session(make_client, db_target):
 
 def test_unknown_provider_404(make_client):
     assert make_client().get("/auth/myspace/login", follow_redirects=False).status_code == 404
+
+
+@pytest.mark.parametrize("first,second", [("google", "lichess"), ("lichess", "google"), ("chesscom", "lichess")])
+def test_link_either_way_round(make_client, fake, first, second):
+    c = make_client()
+    sign_in(c, fake, first, "anna")
+    play_one(c)
+    r = sign_in(c, fake, second, "anna")
+    assert r.status_code == 303 and r.headers["location"] == "/play"
+    u = me(c)
+    assert [a["provider"] for a in u["accounts"]] == [first, second] and u["attempts"] == 1
+    # Either now signs in to the same player, on any device.
+    other = make_client()
+    sign_in(other, fake, second, "anna")
+    assert me(other)["attempts"] == 1 and len(me(other)["accounts"]) == 2
+
+
+def merge_setup(make_client, fake):
+    """Two accounts for one person: Google on a laptop, Lichess on a phone. Both
+    played the only puzzle; the phone also joined a club."""
+    laptop, phone = make_client(), make_client()
+    sign_in(laptop, fake, "google", "anna")
+    play_one(laptop)
+    sign_in(phone, fake, "lichess", "anna")
+    play_one(phone)
+    club = phone.post("/api/clubs", json={"name": "Phone Club"}).json()
+    # On the laptop, linking Lichess finds the phone's account: stay put, offer a merge.
+    r = sign_in(laptop, fake, "lichess", "anna", next="/play")
+    assert r.status_code == 303 and r.headers["location"].startswith("/settings?merge=")
+    token = urllib.parse.parse_qs(urllib.parse.urlparse(r.headers["location"]).query)["merge"][0]
+    assert [a["provider"] for a in me(laptop)["accounts"]] == ["google"]  # still the laptop account
+    return laptop, phone, token, club
+
+
+def test_linking_an_account_that_has_its_own_offers_a_merge(make_client, fake):
+    laptop, phone, token, club = merge_setup(make_client, fake)
+    offer = laptop.get(f"/api/account/merge/{token}").json()
+    assert offer["provider"] == "Lichess"
+    assert offer["keep"]["accounts"][0]["label"] == "Google" and offer["other"]["accounts"][0]["label"] == "Lichess"
+    assert offer["keep"]["attempts"] == offer["other"]["attempts"] == 1
+    # Nobody else can see or use it.
+    assert phone.get(f"/api/account/merge/{token}").status_code == 404
+    assert make_client().post(f"/api/account/merge/{token}").status_code == 403
+
+    r = laptop.post(f"/api/account/merge/{token}").json()
+    you = r["you"]
+    assert sorted(a["provider"] for a in you["accounts"]) == ["google", "lichess"]
+    # Both played the same puzzle: only the first try is rated.
+    assert you["attempts"] == 1
+    # The phone's session now belongs to the merged account too, clubs included.
+    assert sorted(a["provider"] for a in me(phone)["accounts"]) == ["google", "lichess"]
+    assert [c["id"] for c in laptop.get("/api/clubs").json()["clubs"]] == [club["id"]]
+    assert laptop.get(f"/api/clubs/{club['id']}").json()["role"] == "owner"
+    assert laptop.post(f"/api/account/merge/{token}").status_code == 404  # used up
+
+
+def test_merge_can_be_declined(make_client, fake):
+    laptop, phone, token, _ = merge_setup(make_client, fake)
+    assert laptop.post(f"/api/account/merge/{token}/cancel").json() == {"ok": True}
+    assert laptop.get(f"/api/account/merge/{token}").status_code == 404
+    assert [a["provider"] for a in me(laptop)["accounts"]] == ["google"]
+    assert [a["provider"] for a in me(phone)["accounts"]] == ["lichess"]
+
+
+def test_a_guest_signing_in_to_an_existing_account_just_switches(make_client, fake):
+    c = make_client()
+    sign_in(c, fake, "lichess", "anna")
+    guest = make_client()
+    play_one(guest)  # guest progress in another browser
+    r = sign_in(guest, fake, "lichess", "anna")
+    assert r.headers["location"] == "/play" and me(guest)["accounts"][0]["provider"] == "lichess"
+
+
+def test_unlink(make_client, fake):
+    c = make_client()
+    sign_in(c, fake, "lichess", "anna")
+    r = c.post("/api/account/unlink", json={"provider": "lichess"})
+    assert r.status_code == 400 and "only way" in r.json()["detail"]
+    sign_in(c, fake, "google", "anna")
+    assert c.post("/api/account/unlink", json={"provider": "chesscom"}).status_code == 400
+    assert c.post("/api/account/unlink", json={"provider": "lichess"}).json() == {"ok": True}
+    assert [a["provider"] for a in me(c)["accounts"]] == ["google"]
+    # Signing in with Lichess elsewhere now starts a separate account.
+    other = make_client()
+    sign_in(other, fake, "lichess", "anna")
+    assert [a["provider"] for a in me(other)["accounts"]] == ["lichess"]
+    assert make_client().post("/api/account/unlink", json={"provider": "google"}).status_code == 403
+
+
+def test_merge_keeps_blocks_and_supporter_status(db_target):
+    from dontblunder.auth import Profile
+
+    conn = db.connect(db_target)
+    keep = accounts.sign_in(conn, "google", Profile("g", "anna"), None)
+    drop = accounts.sign_in(conn, "lichess", Profile("l", "anna"), None)
+    conn.execute("UPDATE users SET blocked_at = 5, blocked_reason = 'engine', supporter_since = 7, "
+                 "leaderboard = 0 WHERE id = ?", (drop,))
+    conn.commit()
+    accounts.merge_users(conn, keep, drop)
+    u = accounts.get_user(conn, keep)
+    assert (u["blocked_at"], u["blocked_reason"], u["supporter_since"], u["leaderboard"]) == (5, "engine", 7, 0)
+    assert accounts.get_user(conn, drop) is None
+    assert sorted(i["provider"] for i in accounts.identities(conn, keep)) == ["google", "lichess"]
+    conn.close()
