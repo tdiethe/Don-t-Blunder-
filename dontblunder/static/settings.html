@@ -32,6 +32,8 @@
   <main class="page">
     <h1>Settings</h1>
 
+    <section class="panel section merge" id="merge" hidden aria-live="polite"></section>
+
     <section class="panel section">
       <h2>Pieces</h2>
       <div id="piece-choices" class="piece-choices" role="radiogroup" aria-label="Piece set"></div>
@@ -61,9 +63,12 @@
         <label class="check" id="badge-wrap" hidden><input type="checkbox" id="supporter-badge">
           <span>Show my <span class="supporter">♥</span> supporter badge (thank you for donating!)</span></label>
         <p id="settings-msg" class="small" aria-live="polite"></p>
-        <h3>Linked accounts</h3>
-        <ul id="linked" class="plain"></ul>
+        <h3>Ways to sign in</h3>
+        <ul id="linked" class="plain linked"></ul>
+        <p class="small">Link another account to sign in with either. If it already has its own
+          Don't Blunder?? account, you'll be offered to merge the two.</p>
         <div id="link-more" class="cta"></div>
+        <p id="link-msg" class="small" aria-live="polite"></p>
         <form method="post" action="/auth/logout"><button class="btn secondary" type="submit">Sign out</button></form>
       </div>
       <div id="guest" hidden>

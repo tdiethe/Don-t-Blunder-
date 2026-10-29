@@ -268,6 +268,16 @@ CREATE TABLE IF NOT EXISTS club_members (
 );
 CREATE INDEX IF NOT EXISTS club_members_user ON club_members(user_id);
 
+-- A sign-in that found an identity belonging to another account while the
+-- player was signed in: offered as "merge that account into this one?".
+CREATE TABLE IF NOT EXISTS merge_requests (
+    token      TEXT PRIMARY KEY,
+    keep_id    TEXT NOT NULL,               -- the signed-in account (no FK: either may be deleted)
+    drop_id    TEXT NOT NULL,               -- the account the identity belongs to
+    provider   TEXT NOT NULL,
+    created_at DOUBLE PRECISION NOT NULL    -- unix seconds
+);
+
 -- Progress of long ingestion runs, so they can resume.
 CREATE TABLE IF NOT EXISTS ingest_runs (
     source_file   TEXT PRIMARY KEY,

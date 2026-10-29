@@ -13,6 +13,20 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.13.0 · 2026-10-29 · Sign in with Google, and linked accounts
+### New
+- **Sign in with Google**, as well as Lichess.
+- Link both (Chess.com too, once it's switched on) in [Settings](/settings), in
+  either order, and sign in with whichever is handy.
+- Already have two accounts, say Google on your laptop and Lichess on your
+  phone? Linking one to the other now offers to **merge** them into one, with
+  your puzzles, Storm runs, clubs and streaks combined.
+- Unlink a way of signing in, as long as you keep one.
+
+### Fixed
+- Linking an account that already had its own Don't Blunder?? account used to
+  quietly switch you over to it.
+
 ## 0.12.0 · 2026-10-29 · Changelog
 ### New
 - This page: what's changed and when. The version number is in every page's footer.

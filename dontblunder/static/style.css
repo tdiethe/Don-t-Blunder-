@@ -564,3 +564,11 @@ a.supporter:hover { opacity: .8; }
   color: var(--muted); margin: 14px 0 2px; }
 .changelog h3.kind.fixed { color: var(--partial); }
 .changelog h3.kind.new { color: var(--pass); }
+
+/* --- Merging accounts --- */
+.merge { border-left: 3px solid var(--accent); }
+.merge-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin: 12px 0; }
+.merge-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; }
+.merge-card p { margin: 4px 0; }
+.linked li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.linked .linkish { margin-left: auto; }

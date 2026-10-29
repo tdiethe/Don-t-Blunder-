@@ -15,7 +15,7 @@ PG_URL = os.environ.get("TEST_DATABASE_URL")
 TABLES = ("attempts, issues, storm_moves, storm_runs, user_positions, imports, "
           "position_moves, positions, sessions, "
           "identities, users, model_params, ingest_runs, admin_log, feedback, rate_limits, "
-          "club_members, clubs")
+          "club_members, clubs, merge_requests")
 
 
 @pytest.fixture(params=["sqlite", "postgres"])
