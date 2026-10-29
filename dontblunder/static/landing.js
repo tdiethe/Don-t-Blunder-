@@ -34,12 +34,13 @@ Account.load().then((acct) => {
     $("cta-note").textContent = `Signed in as ${me.name}. Rating ${acct.ratingText(me.rating)} after ${me.attempts} positions.`;
     return;
   }
-  const next = params.get("next") || "/play";  // the server only follows same-site paths
+  const next = params.get("next") || "/profile";  // the server only follows same-site paths
   const buttons = acct.providers.map((p) =>
     `<a class="btn" href="${acct.signInUrl(p.key, next)}"><span class="mark">${esc(p.label.slice(0, 1))}</span>Sign in with ${esc(p.label)}</a>`);
   buttons.push(`<a class="btn secondary" href="/play">${me ? "Continue as guest" : "Play as guest"} →</a>`);
   buttons.push(`<a class="btn secondary" href="/storm">Puzzle Storm</a>`);
   $("sign-in").innerHTML = buttons.join("");
+  showSignIn();
   $("cta-note").textContent = me
     ? `You have a guest rating of ${acct.ratingText(me.rating)}. Sign in to keep it across devices.`
     : "No account needed to try it. Sign in any time and your progress comes with you.";
@@ -49,3 +50,15 @@ fetch("/api/stats").then((r) => r.json()).then((s) => {
   $("n-positions").textContent = s.positions.toLocaleString();
   $("n-attempts").textContent = s.attempts.toLocaleString();
 }).catch(() => {});
+
+// Arriving at /#sign-in: the browser jumps to the anchor before the buttons are
+// drawn, then the page shifts. Once they're there, bring them into view: from the
+// top of the page if they fit on screen (they do on a desktop), else centred.
+function showSignIn() {
+  if (location.hash !== "#sign-in") return;
+  const el = $("sign-in");
+  window.scrollTo(0, 0);
+  if (el.getBoundingClientRect().bottom > window.innerHeight - 16) el.scrollIntoView({ block: "center" });
+  el.querySelector("a")?.focus({ preventScroll: true });
+}
+window.addEventListener("hashchange", showSignIn);

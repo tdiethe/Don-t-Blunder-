@@ -213,7 +213,7 @@ def test_no_open_redirect_after_sign_in(make_client, fake):
     c = make_client()
     for evil in ("https://evil.example", "//evil.example", "/\\evil.example"):
         r = sign_in(c, fake, "lichess", "zed", next=evil)
-        assert r.headers["location"] == "/play"
+        assert r.headers["location"] == "/profile"  # the safe default
 
 
 def test_legacy_cookie_is_migrated_to_a_session(make_client, db_target):
@@ -335,3 +335,15 @@ def test_merge_keeps_blocks_and_supporter_status(db_target):
     assert accounts.get_user(conn, drop) is None
     assert sorted(i["provider"] for i in accounts.identities(conn, keep)) == ["google", "lichess"]
     conn.close()
+
+
+def test_signing_in_lands_on_your_profile(make_client, fake):
+    c = make_client()
+    r = c.get("/auth/lichess/login", follow_redirects=False)  # no "next": the default
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(r.headers["location"]).query))
+    fake.codes["c"] = ("anna", q["code_challenge"], q["redirect_uri"])
+    r = c.get("/auth/lichess/callback", params={"code": "c", "state": q["state"]}, follow_redirects=False)
+    assert r.headers["location"] == "/profile"
+    # A page that asks for somewhere else (e.g. a club invite) still gets it.
+    assert sign_in(make_client(), fake, "lichess", "bob", next="/join/ABCD2345").headers["location"] == "/join/ABCD2345"
+    assert sign_in(make_client(), fake, "lichess", "eve", next="https://evil.example").headers["location"] == "/profile"
