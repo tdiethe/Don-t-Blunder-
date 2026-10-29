@@ -43,6 +43,10 @@ function render(p) {
   });
   $("sub").innerHTML = [...accounts, `playing since ${esc(p.since)}`].join(" · ");
   $("guest-note").hidden = !(own && !p.signed_in);
+  if (own && p.signed_in) {
+    $("signins").innerHTML = Account.linkPanel(p.accounts, "/profile");
+    $("signins-section").hidden = false;
+  }
 
   const r = p.rating;
   const ranks = p.ranks || {};
@@ -106,8 +110,10 @@ function render(p) {
 }
 
 async function init() {
-  Account.load().then((a) => a.render($("account")));
-  const res = await fetch(own ? "/api/profile" : `/api/players/${encodeURIComponent(publicId)}`);
+  // Wait for both: the sign-in card needs the list of providers.
+  const [acct, res] = await Promise.all([
+    Account.load(), fetch(own ? "/api/profile" : `/api/players/${encodeURIComponent(publicId)}`)]);
+  acct.render($("account"));
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     $("error").hidden = false;

@@ -82,9 +82,7 @@ function renderAccount(p, acct) {
       $("link-msg").textContent = `${label} unlinked.`;
     };
   }
-  const linked = new Set(p.accounts.map((a) => a.provider));
-  $("link-more").innerHTML = acct.providers.filter((pr) => !linked.has(pr.key)).map((pr) =>
-    `<a class="btn secondary" href="${acct.signInUrl(pr.key, "/settings")}">Link ${esc(pr.label)}</a>`).join("");
+  $("link-more").innerHTML = acct.linkPanel(p.accounts, "/settings");
 }
 
 // Arriving from a sign-in whose account already belonged to another player:

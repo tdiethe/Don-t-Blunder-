@@ -13,6 +13,16 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.13.1 · 2026-10-29
+### Changed
+- Signing in now takes you to your profile.
+- Your profile has a "Sign-in & linked accounts" card: link Lichess or Google
+  from there, and if you've got a second account, that's where to merge it.
+
+### Fixed
+- The home page's sign-in buttons could end up scrolled out of sight after
+  clicking "Sign in".
+
 ## 0.13.0 · 2026-10-29 · Sign in with Google, and linked accounts
 ### New
 - **Sign in with Google**, as well as Lichess.

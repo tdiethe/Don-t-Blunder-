@@ -14,8 +14,27 @@ const Account = {
     return this;
   },
 
-  signInUrl(key, next = "/play") {
+  signInUrl(key, next = "/profile") {
     return `/auth/${encodeURIComponent(key)}/login?next=${encodeURIComponent(next)}`;
+  },
+
+  // Your ways of signing in, buttons to link the others, and how merging works.
+  // Shared by the profile and Settings. ``accounts``: [{provider, username}].
+  linkPanel(accounts, next) {
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    const label = (key) => (this.providers.find((p) => p.key === key) || {}).label ||
+      ({ lichess: "Lichess", google: "Google", chesscom: "Chess.com" }[key] || key);
+    const linked = new Set(accounts.map((a) => a.provider));
+    const more = this.providers.filter((p) => !linked.has(p.key));
+    return `<p>You sign in with ${accounts.map((a) => `<b>${esc(label(a.provider))}</b>` +
+        (a.username ? ` (${esc(a.username)})` : "")).join(" or ")}.</p>` +
+      (more.length
+        ? `<div class="cta">${more.map((p) => `<a class="btn secondary" href="${this.signInUrl(p.key, next)}">` +
+            `Link ${esc(p.label)}</a>`).join("")}</div>
+           <p class="small"><b>Got a second account?</b> If you've also played here with ${more.map((p) => esc(p.label)).join(" or ")}
+             (say, on another device), use its button above: we'll spot the other account and offer to
+             <b>merge</b> it into this one. Otherwise it's simply linked, so you can sign in with either.</p>`
+        : `<p class="small">Every sign-in method is linked.</p>`);
   },
 
   ratingText(r) { return `${r.elo}${r.provisional ? "?" : ""}`; },
