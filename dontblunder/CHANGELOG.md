@@ -13,6 +13,10 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.14.1 · 2026-10-29
+### Fixed
+- The new piece sets showed up blank: their images weren't being published with the site.
+
 ## 0.14.0 · 2026-10-29 · Boards and pieces
 ### New
 - **Board colours:** Green (as before), Brown, Blue, Grey, Purple, Wood, Coral or Ice.

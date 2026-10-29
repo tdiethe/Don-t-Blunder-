@@ -39,3 +39,18 @@ def test_piece_files_are_served(tmp_path):
     for s in file_sets():
         r = c.get(f"/static/pieces/{s}/wK.svg")
         assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml")
+
+
+def test_vercelignore_keeps_the_app_files():
+    """.vercelignore uses .gitignore rules: "pieces/" matched dontblunder/static/pieces/
+    too, so the piece sets were never deployed and showed up blank."""
+    root = STATIC.parent.parent
+    app_dirs = {p.name for p in (root / "dontblunder").rglob("*") if p.is_dir() and "__pycache__" not in p.parts}
+    app_files = {p.name for p in (root / "dontblunder").rglob("*") if p.is_file()}
+    for line in (root / ".vercelignore").read_text().splitlines():
+        pat = line.strip()
+        if not pat or pat.startswith("#") or pat.startswith("/") or "*" in pat:
+            continue  # anchored to the root, or a wildcard we don't use for app files
+        name = pat.rstrip("/")
+        assert name not in app_dirs | app_files, \
+            f'.vercelignore "{pat}" also matches dontblunder/**/{name}: anchor it as "/{pat}"'

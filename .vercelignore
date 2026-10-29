@@ -1,10 +1,11 @@
+# Patterns without a leading / match at any depth ("pieces/" also hid dontblunder/static/pieces/).
 .venv/
 .pytest_cache/
 __pycache__/
 tests/
 standalone/
 data/
-pieces/
+/pieces/
 *.pgn
 *.pgn.zst
 *.sqlite3*
