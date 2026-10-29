@@ -13,6 +13,10 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.16.1 · 2026-10-29
+### Changed
+- The share buttons are now icons (from Font Awesome) in each network's colours.
+
 ## 0.16.0 · 2026-10-29 · Sharing
 ### New
 - **Share** to WhatsApp, X, Facebook, Bluesky, Reddit or email (or your phone's
