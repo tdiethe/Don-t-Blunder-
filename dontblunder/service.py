@@ -41,6 +41,66 @@ class AttemptResult:
     scored_at: float | None  # seconds the attempt was scored at (None if unrated)
     gamma_before: Rating
     gamma_after: Rating
+    streak: dict | None = None  # {"current", "best", "new_best"} after a rated attempt
+
+
+# --- Streaks -------------------------------------------------------------------
+# A streak is rated puzzles passed in a row. Inaccurate, a blunder or a timeout
+# ends it, and so does pausing mid-puzzle (otherwise pausing every hard-looking
+# puzzle would protect a streak for free). Unrated replays don't count either way.
+
+STREAKS_MARKER = "streaks_v1"  # model_params row: history backfilled once
+
+
+def update_streak(conn: Connection, user_id: str, passed: bool, now: float) -> dict:
+    """Extend or end a player's streak (no commit)."""
+    row = conn.execute("SELECT current_streak, best_streak FROM users WHERE id = ?", (user_id,)).fetchone()
+    current = row["current_streak"] + 1 if passed else 0
+    new_best = current > row["best_streak"]
+    if new_best:
+        conn.execute("UPDATE users SET current_streak = ?, best_streak = ?, best_streak_at = ? WHERE id = ?",
+                     (current, current, now, user_id))
+    else:
+        conn.execute("UPDATE users SET current_streak = ? WHERE id = ?", (current, user_id))
+    return {"current": current, "best": max(current, row["best_streak"]), "new_best": new_best,
+            "ended": row["current_streak"] if not passed else 0}
+
+
+def _unix(ts) -> float | None:
+    """A TIMESTAMP column (datetime on Postgres, 'YYYY-MM-DD HH:MM:SS' UTC text on SQLite) as unix time."""
+    import datetime as dt
+
+    if ts is None:
+        return None
+    if isinstance(ts, str):
+        ts = dt.datetime.fromisoformat(ts)
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=dt.timezone.utc)
+    return ts.timestamp()
+
+
+def recompute_streaks(conn: Connection) -> int:
+    """Rebuild every player's streaks from their attempts (no commit). Returns players updated."""
+    state: dict[str, list] = {}  # user_id -> [current, best, best_at]
+    for a in conn.execute("SELECT user_id, outcome, rated, created_at FROM attempts ORDER BY id"):
+        s = state.setdefault(a["user_id"], [0, 0, None])
+        if a["outcome"] == "skip" or a["rated"]:
+            s[0] = s[0] + 1 if a["rated"] and a["outcome"] == "pass" else 0
+            if s[0] > s[1]:
+                s[1], s[2] = s[0], _unix(a["created_at"])
+    conn.execute("UPDATE users SET current_streak = 0, best_streak = 0, best_streak_at = NULL")
+    conn.executemany("UPDATE users SET current_streak = ?, best_streak = ?, best_streak_at = ? WHERE id = ?",
+                     [(c, b, at, uid) for uid, (c, b, at) in state.items()])
+    return len(state)
+
+
+def backfill_streaks_once(conn: Connection) -> None:
+    """Fill in streaks from the attempts made before they were tracked (once)."""
+    if conn.execute("SELECT 1 FROM model_params WHERE name = ?", (STREAKS_MARKER,)).fetchone():
+        return
+    recompute_streaks(conn)
+    conn.execute("INSERT INTO model_params (name, mu, sigma) VALUES (?, 0, 0)", (STREAKS_MARKER,))
+    conn.commit()
 
 
 def pick_puzzle(
@@ -203,6 +263,7 @@ def skip_puzzle(conn: Connection, user: dict, position_id: int, issue_id: str,
     if issue is None:
         raise InvalidIssue("unknown or already used puzzle ticket")
     conn.execute("UPDATE issues SET used = 1 WHERE id = ?", (issue_id,))
+    update_streak(conn, user["id"], passed=False, now=now)  # pausing mid-puzzle ends a streak
     conn.execute(
         """INSERT INTO attempts (user_id, position_id, uci, loss, outcome, rated, user_mu_before,
                user_sigma_before, user_mu_after, user_sigma_after, time_limit, time_used, clock_mode)
@@ -265,7 +326,7 @@ def submit_attempt(
     ).fetchone() is None
 
     user_after, puzzle_after, gamma_after = user_before, puzzle_before, gamma_before
-    scored_at = x = None
+    scored_at = x = streak = None
     if rated:
         scored_at = timemodel.scoring_time(outcome, limit, time_used)
         x = timemodel.time_weight(scored_at)
@@ -285,6 +346,7 @@ def submit_attempt(
             "UPDATE model_params SET mu=?, sigma=?, n=n+1 WHERE name='gamma'",
             (gamma_after.mu, gamma_after.sigma),
         )
+        streak = update_streak(conn, user["id"], passed=bool(passed), now=now)
 
     conn.execute("UPDATE issues SET used = 1 WHERE id = ?", (issue_id,))
     conn.execute(
@@ -309,7 +371,7 @@ def submit_attempt(
     return AttemptResult(
         outcome, cls, move["loss"] if move else None, rated, user_before, user_after,
         puzzle_before, puzzle_after, timed_out, limit, time_used, scored_at,
-        gamma_before, gamma_after,
+        gamma_before, gamma_after, streak,
     )
 
 
@@ -366,6 +428,7 @@ def rerate(conn: Connection) -> dict:
                      [(r.mu, r.sigma, k) for k, r in puzzles.items()])
     conn.execute("UPDATE model_params SET mu = ?, sigma = ?, n = ? WHERE name = 'gamma'",
                  (gamma.mu, gamma.sigma, timed))
+    recompute_streaks(conn)
     # Outcomes can change when puzzles are re-verified (see recheck): recount passes.
     for table, key in (("users", "user_id"), ("positions", "position_id")):
         conn.execute(
