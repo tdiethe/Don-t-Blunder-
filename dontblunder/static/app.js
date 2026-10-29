@@ -255,8 +255,11 @@ async function submit(uci) {
   const streakLine = !st ? ""
     : st.current >= 2 ? `<p class="streak-line">🔥 <b>${st.current} in a row</b>${st.new_best ? " · new personal best!" : ` · best ${st.best}`}</p>`
     : st.ended >= 2 ? `<p class="streak-line small">That ends a streak of ${st.ended}. Best: ${st.best}.</p>` : "";
+  const badgeLine = (r.new_badges || []).map((b) =>
+    `<p class="badge-line"><span aria-hidden="true">${b.icon}</span> <b>New badge: ${esc(b.name)}</b>. ` +
+    `${esc(b.desc)}. <a href="/profile">See your badges</a></p>`).join("");
   $("result").innerHTML =
-    `<h2>${title}</h2><p>${sub}</p>${streakLine}` +
+    `<h2>${title}</h2><p>${sub}</p>${streakLine}${badgeLine}` +
     (mine
       ? `<p>You played <b>${mine.san}</b> (${fmtEval(mine)}, −${mine.loss.toFixed(1)}% win chance)` +
         ` in ${r.time.used.toFixed(1)}s of ${r.time.limit}s.`

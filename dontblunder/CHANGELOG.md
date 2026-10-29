@@ -13,6 +13,15 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.15.0 · 2026-10-29 · Badges
+### New
+- **Badges** on your profile, with progress towards the next one:
+  TrueSkill score levels, puzzles solved, streaks, Puzzle Storm, club mates and
+  club founder, a badge for each month you play 30+ puzzles, a 🏆 for the
+  month's top 3 solvers, and 🧪 Beta tester for everyone here before 1.0.
+- A "New badge" note after the puzzle that earns one. Badges you'd already
+  earned are there straight away. [How they work](/about#badges).
+
 ## 0.14.1 · 2026-10-29
 ### Fixed
 - The new piece sets showed up blank: their images weren't being published with the site.
