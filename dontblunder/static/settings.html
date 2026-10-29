@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Settings · Don't Blunder??</title>
-  <meta name="description" content="Pieces, sound and account settings.">
+  <meta name="description" content="Board colours, pieces, sound and account settings.">
   <link rel="stylesheet" href="/static/fonts/fonts.css">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
@@ -35,8 +35,18 @@
     <section class="panel section merge" id="merge" hidden aria-live="polite"></section>
 
     <section class="panel section">
-      <h2>Pieces</h2>
+      <h2>Board and pieces</h2>
+      <div class="board-setup">
+        <div id="board-preview" class="board-preview" aria-label="Preview of your board"></div>
+        <div>
+          <h3>Board colours</h3>
+          <div id="board-choices" class="board-choices" role="radiogroup" aria-label="Board colours"></div>
+        </div>
+      </div>
+      <h3>Pieces</h3>
       <div id="piece-choices" class="piece-choices" role="radiogroup" aria-label="Piece set"></div>
+      <p class="small">Saved on this device. Piece artwork by its creators, used under their licences
+        (<a href="/about#credits">credits</a>).</p>
     </section>
 
     <section class="panel section">

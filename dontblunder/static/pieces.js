@@ -1,5 +1,6 @@
-// Piece sets for board.js. Each set maps "wK", "bQ", ... to an image URL, or is
-// null for the built-in Unicode glyphs.
+// Piece sets and board colours for board.js. Each piece set maps "wK", "bQ", ...
+// to an image URL, or is null for the built-in Unicode glyphs. Licences and
+// credits for every set are in pieces/README.md.
 //
 // "cburnett" is lichess' default set, by Colin M.L. Burnett, taken from the
 // chessground 9.1.1 npm package (assets/chessground.cburnett.css). It is
@@ -20,9 +21,57 @@ window.PIECE_SETS = {
         "bQ": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0NSIgaGVpZ2h0PSI0NSI+PGcgZmlsbC1ydWxlPSJldmVub2RkIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxnIHN0cm9rZT0ibm9uZSI+PGNpcmNsZSBjeD0iNiIgY3k9IjEyIiByPSIyLjc1Ii8+PGNpcmNsZSBjeD0iMTQiIGN5PSI5IiByPSIyLjc1Ii8+PGNpcmNsZSBjeD0iMjIuNSIgY3k9IjgiIHI9IjIuNzUiLz48Y2lyY2xlIGN4PSIzMSIgY3k9IjkiIHI9IjIuNzUiLz48Y2lyY2xlIGN4PSIzOSIgY3k9IjEyIiByPSIyLjc1Ii8+PC9nPjxwYXRoIGQ9Ik05IDI2YzguNS0xLjUgMjEtMS41IDI3IDBsMi41LTEyLjVMMzEgMjVsLS4zLTE0LjEtNS4yIDEzLjYtMy0xNC41LTMgMTQuNS01LjItMTMuNkwxNCAyNSA2LjUgMTMuNSA5IDI2eiIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNOSAyNmMwIDIgMS41IDIgMi41IDQgMSAxLjUgMSAxIC41IDMuNS0xLjUgMS0xLjUgMi41LTEuNSAyLjUtMS41IDEuNS41IDIuNS41IDIuNSA2LjUgMSAxNi41IDEgMjMgMCAwIDAgMS41LTEgMC0yLjUgMCAwIC41LTEuNS0xLTIuNS0uNS0yLjUtLjUtMiAuNS0zLjUgMS0yIDIuNS0yIDIuNS00LTguNS0xLjUtMTguNS0xLjUtMjcgMHoiIHN0cm9rZS1saW5lY2FwPSJidXR0Ii8+PHBhdGggZD0iTTExIDM4LjVhMzUgMzUgMSAwIDAgMjMgMCIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVjYXA9ImJ1dHQiLz48cGF0aCBkPSJNMTEgMjlhMzUgMzUgMSAwIDEgMjMgMG0tMjEuNSAyLjVoMjBtLTIxIDNhMzUgMzUgMSAwIDAgMjIgMG0tMjMgM2EzNSAzNSAxIDAgMCAyNCAwIiBmaWxsPSJub25lIiBzdHJva2U9IiNlY2VjZWMiLz48L2c+PC9zdmc+",
         "bK": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0NSIgaGVpZ2h0PSI0NSI+PGcgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIiBzdHJva2U9IiMwMDAiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0yMi41IDExLjYzVjYiIHN0cm9rZS1saW5lam9pbj0ibWl0ZXIiLz48cGF0aCBkPSJNMjIuNSAyNXM0LjUtNy41IDMtMTAuNWMwIDAtMS0yLjUtMy0yLjVzLTMgMi41LTMgMi41Yy0xLjUgMyAzIDEwLjUgMyAxMC41IiBmaWxsPSIjMDAwIiBzdHJva2UtbGluZWNhcD0iYnV0dCIgc3Ryb2tlLWxpbmVqb2luPSJtaXRlciIvPjxwYXRoIGQ9Ik0xMS41IDM3YzUuNSAzLjUgMTUuNSAzLjUgMjEgMHYtN3M5LTQuNSA2LTEwLjVjLTQtNi41LTEzLjUtMy41LTE2IDRWMjd2LTMuNWMtMy41LTcuNS0xMy0xMC41LTE2LTQtMyA2IDUgMTAgNSAxMFYzN3oiIGZpbGw9IiMwMDAiLz48cGF0aCBkPSJNMjAgOGg1IiBzdHJva2UtbGluZWpvaW49Im1pdGVyIi8+PHBhdGggZD0iTTMyIDI5LjVzOC41LTQgNi4wMy05LjY1QzM0LjE1IDE0IDI1IDE4IDIyLjUgMjQuNWwuMDEgMi4xLS4wMS0yLjFDMjAgMTggOS45MDYgMTQgNi45OTcgMTkuODVjLTIuNDk3IDUuNjUgNC44NTMgOSA0Ljg1MyA5IiBzdHJva2U9IiNlY2VjZWMiLz48cGF0aCBkPSJNMTEuNSAzMGM1LjUtMyAxNS41LTMgMjEgMG0tMjEgMy41YzUuNS0zIDE1LjUtMyAyMSAwbS0yMSAzLjVjNS41LTMgMTUuNS0zIDIxIDAiIHN0cm9rZT0iI2VjZWNlYyIvPjwvZz48L3N2Zz4="
     } },
+  merida: fileSet("Merida", "Armando Hernandez Marroquin"),
+  chessnut: fileSet("Chessnut", "Alexis Luengas"),
+  fantasy: fileSet("Fantasy", "Maurizio Monge"),
+  celtic: fileSet("Celtic", "Maurizio Monge"),
+  spatial: fileSet("Spatial", "Maurizio Monge"),
+  papercut: fileSet("Papercut", "Nikolay Anzarov"),
   unicode: { name: "Unicode glyphs", images: null },
 };
 window.DEFAULT_PIECE_SET = "cburnett";
+
+// A set served as files (/static/pieces/<key>/wK.svg ...): only the chosen one downloads.
+function fileSet(name, by) {
+  const key = name.toLowerCase();
+  const images = {};
+  for (const c of "wb") for (const p of "KQRBNP") images[c + p] = `/static/pieces/${key}/${c}${p}.svg`;
+  return { name, by, images };
+}
+
+// Board colours: light and dark squares. "green" is the site's own, which also
+// adapts to dark mode (style.css); the others look the same in either.
+window.BOARD_THEMES = {
+  green: { name: "Green", light: null, dark: null },
+  brown: { name: "Brown", light: "#f0d9b5", dark: "#b58863" },
+  blue: { name: "Blue", light: "#dee3e6", dark: "#8ca2ad" },
+  grey: { name: "Grey", light: "#dcdcdc", dark: "#a2a2a2" },
+  purple: { name: "Purple", light: "#e3dcef", dark: "#9078b6" },
+  wood: { name: "Wood", light: "#ecd2a4", dark: "#a9713f" },
+  coral: { name: "Coral", light: "#f3e6d4", dark: "#d4876a" },
+  ice: { name: "Ice", light: "#e4eef5", dark: "#89a9c4" },
+};
+window.DEFAULT_BOARD_THEME = "green";
+
+window.chosenBoardTheme = () => {
+  let key = DEFAULT_BOARD_THEME;
+  try { key = localStorage.getItem("dontblunder-board") || key; } catch (_) {}
+  return BOARD_THEMES[key] ? key : DEFAULT_BOARD_THEME;
+};
+
+// Colour every board on the page (the squares read --light and --dark).
+window.applyBoardTheme = (key = chosenBoardTheme()) => {
+  const t = BOARD_THEMES[key] || BOARD_THEMES[DEFAULT_BOARD_THEME];
+  const root = document.documentElement.style;
+  if (t.light) {
+    root.setProperty("--light", t.light);
+    root.setProperty("--dark", t.dark);
+  } else {
+    root.removeProperty("--light");
+    root.removeProperty("--dark");
+  }
+};
+applyBoardTheme();
 
 // The player's chosen set (a per-device preference, changed on /settings).
 window.chosenPieceSet = () => {
