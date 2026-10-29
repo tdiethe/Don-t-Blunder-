@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Puzzle Storm · Don't Blunder??</title>
   <meta name="description" content="Three minutes. Find safe moves as fast as you can; it gets harder as you go.">
+  <meta property="og:site_name" content="Don't Blunder??">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Puzzle Storm · Don't Blunder??">
+  <meta property="og:description" content="Three minutes. Find safe moves as fast as you can; it gets harder as you go.">
+  <meta property="og:url" content="{{URL}}">
+  <meta property="og:image" content="{{ORIGIN}}/static/brand/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Don't Blunder??: find a move that doesn't lose.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/static/fonts/fonts.css">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
@@ -68,6 +78,7 @@
         <div class="storm-score"><b id="final" class="mono">0</b> solved</div>
         <div id="final-stats" class="storm-stats"></div>
         <div id="missed"></div>
+        <div id="storm-share"></div>
         <div class="buttons"><button id="again">Play again →</button>
           <a class="btn secondary" href="/play">Rated puzzles</a></div>
       </section>
@@ -83,6 +94,7 @@
   <script src="/static/sounds.js"></script>
   <script src="/static/account.js"></script>
   <script src="/static/countdown.js"></script>
+  <script src="/static/share.js"></script>
   <script src="/static/storm.js"></script>
   <script src="/static/site.js"></script>
 </body>

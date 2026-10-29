@@ -258,6 +258,12 @@ async function submit(uci) {
   const badgeLine = (r.new_badges || []).map((b) =>
     `<p class="badge-line"><span aria-hidden="true">${b.icon}</span> <b>New badge: ${esc(b.name)}</b>. ` +
     `${esc(b.desc)}. <a href="/profile">See your badges</a></p>`).join("");
+  const brag = st && st.current >= 2 ? ` 🔥 ${st.current} in a row.` : "";
+  const shareText = (r.new_badges || []).length
+    ? `I just earned the ${r.new_badges[0].icon} ${r.new_badges[0].name} badge on Don't Blunder??: chess puzzles from real blunders.`
+    : r.outcome === "pass"
+      ? `A real player blundered here, and I found a move that doesn't lose.${brag} Try Don't Blunder??`
+      : "Chess puzzles from real blunders: can you find a move that doesn't lose?";
   $("result").innerHTML =
     `<h2>${title}</h2><p>${sub}</p>${streakLine}${badgeLine}` +
     (mine
@@ -274,7 +280,9 @@ async function submit(uci) {
         `${Math.round(100 * r.time.expected_pass)}%. Rated at the ${r.time.limit}s you were given: ` +
         `a shorter clock counts for more (<a href="/about#clock">why</a>).</p>`
       : `<p>Already attempted: not rated.</p>`) +
+    Share.html({ text: shareText, collapsed: true }) +
     `<p class="small report"><a href="/feedback?puzzle=${puzzle.id}">Problem with this puzzle? Tell us</a></p>`;
+  Share.wire($("result"));
   $("result").hidden = false;
 
   $("moves").innerHTML = "<tr><td>Move</td><td class=num>Eval</td><td class=num>Win%</td><td></td></tr>" +

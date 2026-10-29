@@ -124,6 +124,15 @@ function render(p) {
       ? `<b>${p.your_puzzles}</b> puzzles from your own games. <a href="/play?pool=mine">Practise them</a> · <a href="/import">Import more</a>`
       : `Turn the blunders in your own games into puzzles. <a href="/import">Import your games →</a>`;
   }
+  if (p.player && p.leaderboard) {
+    $("share-section").hidden = false;
+    $("share-profile").innerHTML = Share.html({
+      path: `/player/${encodeURIComponent(p.player)}`,
+      text: `My Don't Blunder?? profile: rating ${p.rating.elo}, ${p.passes} puzzles solved` +
+        `${p.streak.best ? `, best streak ${p.streak.best}` : ""}.`,
+    });
+    Share.wire($("share-profile"));
+  }
   $("own-links").hidden = false;
   $("own-links").innerHTML = `<a class="btn secondary" href="/settings">Settings</a>` +
     (p.player && p.leaderboard ? `<a class="btn secondary" href="/player/${encodeURIComponent(p.player)}">Your public page</a>` : "") +

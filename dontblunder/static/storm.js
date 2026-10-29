@@ -191,6 +191,12 @@ function showSummary(sm) {
   board.setInteractive(false);
   Sounds.play(sm.new_best ? "pass" : "position");
   $("final").textContent = sm.solved;
+  $("storm-share").innerHTML = sm.solved ? Share.html({
+    label: "Share your score", collapsed: true, path: "/storm",
+    text: `I solved ${sm.solved} puzzle${sm.solved === 1 ? "" : "s"} in a 3-minute Puzzle Storm on Don't Blunder??` +
+      `${sm.new_best ? " (a new personal best!)" : ""}. Can you beat it?`,
+  }) : "";
+  Share.wire($("storm-share"));
   $("new-best").hidden = !sm.new_best;
   $("final-stats").innerHTML =
     `<div><b class="mono">${sm.mistakes}</b> mistake${sm.mistakes === 1 ? "" : "s"}</div>` +

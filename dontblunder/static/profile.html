@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Profile · Don't Blunder??</title>
   <meta name="description" content="A Don't Blunder?? player profile.">
+  <meta property="og:site_name" content="Don't Blunder??">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Profile · Don't Blunder??">
+  <meta property="og:description" content="A Don't Blunder?? player profile.">
+  <meta property="og:url" content="{{URL}}">
+  <meta property="og:image" content="{{ORIGIN}}/static/brand/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Don't Blunder??: find a move that doesn't lose.">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="/static/fonts/fonts.css">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/brand/favicon-32.png">
@@ -84,6 +94,12 @@
       <div id="signins"></div>
     </section>
 
+    <section class="panel section" id="share-section" hidden>
+      <h2>Share your profile</h2>
+      <p class="small">Your public page shows your rating, streaks and badges, nothing else.</p>
+      <div id="share-profile"></div>
+    </section>
+
     <p id="own-links" class="cta" hidden></p>
   </main>
 
@@ -93,6 +109,7 @@
 
   <script src="/static/account.js"></script>
   <script src="/static/chart.js"></script>
+  <script src="/static/share.js"></script>
   <script src="/static/profile.js"></script>
   <script src="/static/site.js"></script>
 </body>
