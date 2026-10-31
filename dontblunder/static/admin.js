@@ -188,7 +188,7 @@ async function puzzle(id) {
   return { html, after: () => {
     const board = new Board($("pboard"), { onMove: () => {} });
     board.setPieceImages(PIECE_SETS[chosenPieceSet()].images);
-    board.set(p.fen, []);
+    board.set(p.fen, [], p.last_move && p.last_move.uci);
     board.setInteractive(false);
     board.arrows([{ uci: p.blunder_uci, color: "#d32f2f" }, { uci: best.uci, color: "#2e7d32" }]);
     if (p.history.length > 1) RatingChart.attach($("pchart"), p.history, { score: false, unit: "attempt" });

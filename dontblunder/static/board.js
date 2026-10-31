@@ -53,14 +53,15 @@ class Board {
     window.addEventListener("pointerup", (e) => this._up(e));
   }
 
-  set(fen, legal) {
+  // lastUci: the move that led here (the opponent's), highlighted as in a game.
+  set(fen, legal, lastUci = null) {
     const { pos, turn } = parseFen(fen);
     this.pos = pos;
     this.turn = turn;
     this.white = turn === "w"; // side to move at the bottom
     this.legal = legal || [];
     this.selected = null;
-    this.lastMove = null;
+    this.lastMove = lastUci ? [sqIndex(lastUci.slice(0, 2)), sqIndex(lastUci.slice(2, 4))] : null;
     this.arrowList = [];
     this.render();
   }
