@@ -62,7 +62,16 @@ machine or a VM, writing into the same Postgres database.
    Until you verify your own domain with Resend, its shared sender can only
    deliver to that address, which is all this needs. `/api/health` shows
    `"suggestion_emails": true` once both are set.
-9. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
+9. **Daily summary email (optional).** With Resend set up as above, add
+   `CRON_SECRET` (any long random string, e.g. from a password manager). Each
+   morning, around 07:17 UTC, Vercel's cron (`vercel.json`) then emails you the
+   admin overview for the last 24 hours. It covers new players and sign-ups,
+   activity, puzzles added, imports and new suggestions. It goes to
+   `NOTIFY_EMAIL`, or to `SUMMARY_EMAIL` if you'd like it somewhere else. Vercel
+   sends the secret with each call, so nobody else can trigger it. Admin →
+   Overview shows when the last one went out, and has a button to send one now.
+   Remove `CRON_SECRET` to stop it.
+10. **Deploy** (push to the branch, or *Redeploy* in the dashboard), then open
    the deployment URL.
 
 **Checking a deployment:** open `/api/health`, e.g.

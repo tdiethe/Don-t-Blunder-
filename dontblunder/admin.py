@@ -147,6 +147,7 @@ def overview(conn: Connection) -> dict:
             "unplayed": p["unplayed"] or 0, "settled": p["settled"] or 0,
             "pass_rate": round((p["passes"] or 0) / p["attempts"], 3) if p["attempts"] else None,
             "by_source": by_source,
+            "added_day": _one(conn, "SELECT COUNT(*) AS n FROM positions WHERE created_at >= ?", (day,)),
         },
         "players": {
             "total": _one(conn, "SELECT COUNT(*) AS n FROM users"),
@@ -157,6 +158,14 @@ def overview(conn: Connection) -> dict:
             "in_clubs": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM club_members"),
             "active_week": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM attempts WHERE created_at >= ?",
                                 (week,)),
+            "active_day": _one(conn, "SELECT COUNT(DISTINCT user_id) AS n FROM attempts WHERE created_at >= ?",
+                               (day,)),
+            # New in the last 24 hours / 7 days: every new player (guests included),
+            # and how many signed in for the first time.
+            "new_day": _one(conn, "SELECT COUNT(*) AS n FROM users WHERE created_at >= ?", (day,)),
+            "new_week": _one(conn, "SELECT COUNT(*) AS n FROM users WHERE created_at >= ?", (week,)),
+            "signed_up_day": _one(conn, """SELECT COUNT(*) AS n FROM (SELECT user_id FROM identities
+                                           GROUP BY user_id HAVING MIN(created_at) >= ?) x""", (day,)),
         },
         "activity": {
             "attempts_day": _one(conn, "SELECT COUNT(*) AS n FROM attempts WHERE created_at >= ? AND outcome <> 'skip'", (day,)),

@@ -5,7 +5,7 @@ import urllib.error
 import pytest
 from fastapi.testclient import TestClient
 
-from dontblunder import accounts, admin, db, feedback
+from dontblunder import accounts, admin, db, feedback, mail
 from dontblunder.app import create_app
 from dontblunder.auth import Profile
 from dontblunder.puzzles_json import DEMO_PUZZLES, load_puzzles
@@ -114,7 +114,7 @@ def test_suggestions_are_saved_even_if_email_fails(site, monkeypatch):
     monkeypatch.setenv("RESEND_API_KEY", "re_test")
     monkeypatch.setenv("NOTIFY_EMAIL", "me@example.org")
     sent = []
-    monkeypatch.setattr(feedback.urllib.request, "urlopen", lambda req, timeout: sent.append(req) or
+    monkeypatch.setattr(mail.urllib.request, "urlopen", lambda req, timeout: sent.append(req) or
                         (_ for _ in ()).throw(urllib.error.URLError("down")))
     c = client("lichess", "carol")
     assert c.post("/api/feedback", json={"message": "Great site"}).status_code == 200

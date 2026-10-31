@@ -50,14 +50,28 @@ function setHash(name, params) {
 
 // --- Overview --------------------------------------------------------------
 
+function wireSummary() {
+  const b = $("send-summary");
+  if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await api("/api/admin/summary", {});
+      $("summary-msg").textContent = r.sent ? `Sent to ${r.to}.` : (r.error || "Not sent.");
+    } catch (err) { $("summary-msg").textContent = err.message; }
+    b.disabled = false;
+  };
+}
+
 async function overview() {
   const o = await api("/api/admin/overview");
   const p = o.puzzles, u = o.players, a = o.activity, im = o.imports;
-  return `
+  return { after: wireSummary, html: `
     <section class="panel section"><h2>Puzzles</h2>
       <div class="stat-row">${stat(n(p.total), "puzzles")}${stat(n(p.active), "in play")}
         ${stat(n(p.disabled), "taken out")}${stat(n(p.unplayed), "never played")}
         ${stat(n(p.settled), "rating settled")}${stat(pct(p.pass_rate), "of attempts safe")}
+        ${stat(n(p.added_day), "added today")}
         ${stat(mb(o.storage.bytes), "database size")}</div>
       <table><tr><td>Source</td><td class="num">Puzzles</td><td class="num">In play</td></tr>
         ${p.by_source.map((s) => `<tr><td><a href="#puzzles?source=${encodeURIComponent(s.source)}">${esc(s.source)}</a></td>
@@ -65,6 +79,8 @@ async function overview() {
     </section>
     <div class="two-col">
       <section class="panel section"><h2>Players</h2>
+        <div class="stat-row compact">${stat(n(u.new_day), "new today")}${stat(n(u.signed_up_day), "signed up today")}
+          ${stat(n(u.new_week), "new this week")}${stat(n(u.active_day), "active today")}</div>
         <div class="stat-row compact">${stat(n(u.total), "players")}${stat(n(u.signed_in), "signed in")}
           ${stat(n(u.active_week), "active this week")}${stat(n(u.blocked), `<a href="#users?status=blocked">blocked</a>`)}
           ${stat(n(u.supporters), "supporters")}${stat(n(u.clubs), "clubs")}${stat(n(u.in_clubs), "in a club")}</div>
@@ -77,7 +93,16 @@ async function overview() {
     <section class="panel section"><h2>Suggestions</h2>
       <p>${o.feedback_new ? `<b>${n(o.feedback_new)}</b> new. <a href="#feedback">Read them →</a>` : "No new suggestions."}</p></section>
     <section class="panel section"><h2>Import backlog</h2>${importCounts(im)}
-      <p><a href="#imports">Manage imports and mining →</a></p></section>`;
+      <p><a href="#imports">Manage imports and mining →</a></p></section>
+    <section class="panel section"><h2>Daily summary email</h2>
+      <p class="small">${o.summary.configured
+        ? `This overview is emailed to <b>${esc(o.summary.to)}</b> each morning${o.summary.scheduled ? "" : " once CRON_SECRET is set in Vercel"}.
+           ${o.summary.last_sent ? `Last sent ${esc(o.summary.last_sent)}.` : "Not sent yet."}`
+        : "Set RESEND_API_KEY and NOTIFY_EMAIL (or SUMMARY_EMAIL), plus CRON_SECRET, in Vercel to get this overview by email each morning."}
+        "Today" means the last 24 hours.</p>
+      ${o.summary.configured ? `<button type="button" id="send-summary" class="btn secondary">Email me this summary now</button>
+        <span id="summary-msg" class="small" aria-live="polite"></span>` : ""}
+    </section>` };
 }
 
 // --- Puzzles ---------------------------------------------------------------
