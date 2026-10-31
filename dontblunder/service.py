@@ -103,6 +103,28 @@ def backfill_streaks_once(conn: Connection) -> None:
     conn.commit()
 
 
+def last_move(pos: dict) -> dict | None:
+    """The opponent's move that led to a puzzle, to show on the board as in a game.
+
+    Recorded for puzzles mined since it was; for older ones it can still be
+    worked out when en passant is possible, because the position (FEN) then
+    names the square a pawn just skipped: without seeing that move, en passant
+    is invisible.
+    """
+    if pos.get("prev_uci"):
+        return {"uci": pos["prev_uci"], "san": pos.get("prev_san")}
+    fields = pos["fen"].split()
+    ep = fields[3] if len(fields) > 3 else "-"
+    if ep == "-":
+        return None
+    file, rank = ep[0], ep[1]
+    if rank == "6":  # White to move: Black's pawn went from rank 7 to 5
+        return {"uci": f"{file}7{file}5", "san": f"{file}5"}
+    if rank == "3":  # Black to move: White's pawn went from rank 2 to 4
+        return {"uci": f"{file}2{file}4", "san": f"{file}4"}
+    return None
+
+
 def pick_puzzle(
     conn: Connection, user: dict, rng: random.Random | None = None, mine: bool = False,
     clock_for=None, explore: float = EXPLORE,

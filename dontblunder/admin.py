@@ -263,6 +263,7 @@ def puzzle(conn: Connection, position_id: int) -> dict | None:
                                "engine_depth", "attempts", "passes", "disabled")}
     out.update(
         created_at=str(pos["created_at"])[:16], elo=_elo(pos["mu"]), sd=_sd(pos["sigma"]),
+        last_move=service.last_move(pos),
         timeouts=_one(conn, """SELECT COUNT(*) AS n FROM attempts
                                WHERE position_id = ? AND uci = '' AND outcome <> 'skip'""",
                       (position_id,)),

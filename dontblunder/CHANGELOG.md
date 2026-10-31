@@ -13,6 +13,14 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.16.2 · 2026-10-31
+### Fixed
+- **En passant** was hard to spot, because you couldn't see the pawn's two-square
+  move that allows it. Puzzles now highlight your opponent's last move, as in a
+  real game, and say what it was ("Black just played …d5"). Every puzzle where
+  en passant is possible shows it now; for other puzzles, it shows on the ones
+  added from now on. Thanks for the suggestion!
+
 ## 0.16.1 · 2026-10-29
 ### Changed
 - The share buttons are now icons (from Font Awesome) in each network's colours.

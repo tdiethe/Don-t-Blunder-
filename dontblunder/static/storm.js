@@ -98,7 +98,7 @@ function renderStats() {
 function setPuzzle(p) {
   puzzle = p;
   board.arrows([]);
-  board.set(p.fen, p.legal);
+  board.set(p.fen, p.legal, p.last_move && p.last_move.uci);
   board.setInteractive(true);
   showTurn(p.fen);
 }
@@ -143,7 +143,7 @@ async function move(uci) {
     // Time's up by the server's clock (or the run already ended): show the result.
     if (err.status === 409 && /time|ended/.test(err.message)) return finish();
     $("flash").textContent = err.message;
-    board.set(puzzle.fen, puzzle.legal);
+    board.set(puzzle.fen, puzzle.legal, puzzle.last_move && puzzle.last_move.uci);
     board.setInteractive(true);
     return;
   }

@@ -793,7 +793,8 @@ def create_app(target: str | os.PathLike | None = None,
     def storm_puzzle(conn, pos) -> dict | None:
         if pos is None:
             return None
-        return {"id": pos["id"], "fen": pos["fen"], "legal": service.legal_moves(conn, pos["id"]),
+        return {"id": pos["id"], "fen": pos["fen"], "last_move": service.last_move(pos),
+                "legal": service.legal_moves(conn, pos["id"]),
                 "rating": rating_json(Rating(pos["mu"], pos["sigma"]))}
 
     @app.get("/api/storm")
@@ -847,6 +848,7 @@ def create_app(target: str | os.PathLike | None = None,
             "time_limit": issue["time_limit"],
             "clock": issue["clock_mode"],
             "fen": pos["fen"],
+            "last_move": service.last_move(pos),
             "legal": service.legal_moves(conn, pos["id"]),
             "rating": rating_json(Rating(pos["mu"], pos["sigma"])),
             "attempts": pos["attempts"],

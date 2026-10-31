@@ -62,6 +62,7 @@ def test_find_candidates_from_evals():
     assert c.mover_elo == 1500
     assert c.clock == 178
     assert c.board.turn == chess.WHITE
+    assert (c.prev_uci, c.prev_san) == ("e7e5", "e5")  # the move that led to the position
 
 
 def test_no_evals_and_no_engine_yields_nothing():
@@ -88,6 +89,7 @@ def test_store_position_and_dedupe(db_target):
     assert row["blunder_san"] == "g4"
     assert row["n_ok"] == 2
     assert row["game_url"] == "https://lichess.org/abcdefgh"
+    assert (row["prev_uci"], row["prev_san"]) == ("e7e5", "e5")
     assert conn.execute("SELECT COUNT(*) AS n FROM position_moves").fetchone()["n"] == 3
     assert store_position(conn, _cand(), _moves(48.2), opts) is None
     assert conn.execute("SELECT occurrences FROM positions").fetchone()["occurrences"] == 2

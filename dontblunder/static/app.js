@@ -123,7 +123,7 @@ async function loadNext(next = null) {
     $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${esc(err.message)}</p>`;
     return;
   }
-  board.set(puzzle.fen, puzzle.legal);
+  board.set(puzzle.fen, puzzle.legal, puzzle.last_move && puzzle.last_move.uci);
   Sounds.play("position");
   board.setInteractive(true);
   showTurn(puzzle.fen);
@@ -132,8 +132,12 @@ async function loadNext(next = null) {
   $("pause").hidden = false;
   const side = puzzle.fen.split(" ")[1] === "w" ? "White" : "Black";
   const solved = puzzle.attempts ? ` · ${Math.round((100 * puzzle.passes) / puzzle.attempts)}% of ${puzzle.attempts} got it` : "";
+  const lm = puzzle.last_move;
+  const lastLine = lm && lm.san
+    ? `<p class="small last-move">${side === "White" ? "Black" : "White"} just played ` +
+      `<b>${side === "White" ? "…" : ""}${esc(lm.san)}</b> (highlighted).</p>` : "";
   $("prompt").innerHTML =
-    `<h2>${side} to play</h2>` +
+    `<h2>${side} to play</h2>${lastLine}` +
     `<p>${puzzle.your_blunder ? "<b>From your game:</b> you blundered here. Find a move that doesn't."
       : puzzle.from_your_games ? "<b>From your game:</b> your opponent blundered here. Find a move that doesn't."
       : "In a real game, the player here blundered. Find a move that doesn't."}</p>` +

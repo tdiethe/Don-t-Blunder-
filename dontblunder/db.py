@@ -326,6 +326,10 @@ MIGRATIONS = {
     "positions": [
         "disabled INTEGER NOT NULL DEFAULT 0",  # taken out of play by an admin (or a recheck)
         "verified INTEGER NOT NULL DEFAULT 0",  # moves analysed with top-move verification (see recheck)
+        # The move that led to the position (the opponent's), shown on the board like
+        # in a real game. NULL for puzzles mined before it was recorded.
+        "prev_uci TEXT",
+        "prev_san TEXT",
     ],
 }
 

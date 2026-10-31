@@ -69,6 +69,8 @@ class Candidate:
     clock: float | None
     headers: chess.pgn.Headers
     drop: float
+    prev_uci: str | None = None  # the opponent's move that led to ``board``
+    prev_san: str | None = None
 
 
 def is_url(path: str | Path) -> bool:
@@ -239,9 +241,11 @@ def find_candidates(
         prev_score = engine.evaluate(board, opts.scan_depth)
 
     out: list[Candidate] = []
+    prev_uci = prev_san = None  # the move before this one
     for ply, node in enumerate(nodes):
         mover = board.turn
         before = board.copy(stack=False)
+        san = before.san(node.move)
         board.push(node.move)
 
         if has_evals:
@@ -267,9 +271,11 @@ def find_candidates(
                 and before.legal_moves.count() >= 2
             ):
                 out.append(
-                    Candidate(before, node.move, ply, elo, clock, game.headers, win_before - win_after)
+                    Candidate(before, node.move, ply, elo, clock, game.headers, win_before - win_after,
+                              prev_uci, prev_san)
                 )
         prev_score = score
+        prev_uci, prev_san = node.move.uci(), san
     # Prefer the biggest swings if a game is a blunder-fest.
     out.sort(key=lambda c: -c.drop)
     return out[: opts.max_per_game]
@@ -312,12 +318,13 @@ def store_position(
     cur = conn.execute(
         """INSERT INTO positions (epd, fen, blunder_uci, blunder_san, blunder_loss, best_win,
                n_legal, n_ok, source, game_url, ply, white, black, mover_elo, time_control,
-               clock_seconds, engine_depth, verified)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1) RETURNING id""",
+               clock_seconds, engine_depth, verified, prev_uci, prev_san)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?) RETURNING id""",
         (
             epd, cand.board.fen(), played.uci, played.san, played.loss, best_win,
             len(moves), n_ok, opts.source, game_url(h), cand.ply, h.get("White"),
             h.get("Black"), cand.mover_elo, h.get("TimeControl"), cand.clock, opts.depth,
+            cand.prev_uci, cand.prev_san,
         ),
     )
     pid = cur.fetchone()["id"]
@@ -382,14 +389,15 @@ def _analyse_text(text: str) -> list[tuple[dict, list[MoveEval]]]:
         out.append(({
             "fen": cand.board.fen(), "move": cand.move.uci(), "ply": cand.ply,
             "mover_elo": cand.mover_elo, "clock": cand.clock, "drop": cand.drop,
-            "headers": dict(cand.headers),
+            "headers": dict(cand.headers), "prev_uci": cand.prev_uci, "prev_san": cand.prev_san,
         }, moves))
     return out
 
 
 def _candidate(d: dict) -> Candidate:
     return Candidate(chess.Board(d["fen"]), chess.Move.from_uci(d["move"]), d["ply"],
-                     d["mover_elo"], d["clock"], d["headers"], d["drop"])
+                     d["mover_elo"], d["clock"], d["headers"], d["drop"],
+                     d.get("prev_uci"), d.get("prev_san"))
 
 
 @dataclass
