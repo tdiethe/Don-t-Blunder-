@@ -63,3 +63,12 @@ changing `ADMINS`, redeploy and sign in again with that Lichess account.
   Optionally, also by email: see `RESEND_API_KEY` / `NOTIFY_EMAIL` in
   [deploy-vercel.md](deploy-vercel.md).
 * **Log:** every admin action, who did it, and the reason.
+
+## Daily summary email
+
+The Overview's figures can come to you by email every morning: see step 9 of
+[deploy-vercel.md](deploy-vercel.md) (`RESEND_API_KEY`, `NOTIFY_EMAIL` or
+`SUMMARY_EMAIL`, and `CRON_SECRET`). "Today" means the last 24 hours. It's
+sent at most once a day. If the email service refuses it, the next call tries
+again. **Email me this summary now** on the Overview sends one straight away,
+which is handy for checking the set-up.

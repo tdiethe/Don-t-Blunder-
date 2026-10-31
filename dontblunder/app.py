@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (accounts, admin, auth, badges, changelog, clubs, db, feedback, imports, profiles, security, service,
+from . import (accounts, admin, auth, badges, changelog, clubs, db, summary, feedback, imports, profiles, security, service,
                storm, timemodel, trueskill)
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
@@ -560,7 +560,23 @@ def create_app(target: str | os.PathLike | None = None,
 
     @app.get("/api/admin/overview")
     def admin_overview(me=Depends(admin_user), conn=Depends(get_conn)):
-        return admin.overview(conn)
+        return {**admin.overview(conn), "summary": summary.status(conn)}
+
+    @app.post("/api/admin/summary")
+    def admin_send_summary(request: Request, me=Depends(admin_user), conn=Depends(get_conn)):
+        """Send the daily summary now (e.g. to check the email set-up)."""
+        return summary.send_daily(conn, public_base(request), force=True)
+
+    @app.get("/api/cron/daily-summary", include_in_schema=False)
+    def cron_daily_summary(request: Request, conn=Depends(get_conn)):
+        """Called by Vercel's cron (vercel.json), which sends CRON_SECRET as a bearer token."""
+        secret = os.environ.get("CRON_SECRET", "")
+        if not secret:
+            raise HTTPException(404, "Not found")
+        given = request.headers.get("authorization", "")
+        if not secrets.compare_digest(given.encode(), f"Bearer {secret}".encode()):
+            raise HTTPException(401, "Unauthorized")
+        return summary.send_daily(conn, public_base(request))
 
     @app.get("/api/admin/puzzles")
     def admin_puzzles(q: str = "", source: str = "", status: str = "", sort: str = "id",

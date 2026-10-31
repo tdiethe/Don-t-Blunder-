@@ -9,19 +9,17 @@ to the email address of your Resend account, which is exactly what's needed here
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import time
-import urllib.request
 
+from . import mail
 from .db import Connection
+from .mail import DEFAULT_FROM  # noqa: F401 (kept for importers)
 
 log = logging.getLogger("dontblunder")
 
 MAX_MESSAGE = 2000
-RESEND_URL = "https://api.resend.com/emails"
-DEFAULT_FROM = "Don't Blunder?? <onboarding@resend.dev>"
 MAX_CONTACT = 200
 
 
@@ -65,15 +63,4 @@ def notify(suggestion: dict, sender: str, admin_url: str, env=os.environ, opener
     if suggestion.get("page"):
         lines.append(f"Page: {suggestion['page']}")
     lines += ["", f"All suggestions: {admin_url}"]
-    body = {"from": env.get("NOTIFY_FROM") or DEFAULT_FROM, "to": [env["NOTIFY_EMAIL"]],
-            "subject": subject, "text": "\n".join(lines)}
-    req = urllib.request.Request(
-        RESEND_URL, data=json.dumps(body).encode(), method="POST",
-        headers={"Authorization": f"Bearer {env['RESEND_API_KEY']}",
-                 "Content-Type": "application/json", "User-Agent": "dont-blunder"})
-    try:
-        with (opener or urllib.request.urlopen)(req, timeout=5) as resp:
-            return 200 <= resp.status < 300
-    except Exception as e:  # the suggestion is saved either way
-        log.warning("couldn't email suggestion: %s", e)
-        return False
+    return mail.send(env["NOTIFY_EMAIL"], subject, "\n".join(lines), env=env, opener=opener)
