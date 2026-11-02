@@ -143,9 +143,10 @@ class Api extends ChangeNotifier {
           ? await client.get(uri, headers: headers)
           : await client.post(uri, headers: headers, body: jsonEncode(body));
     } catch (e) {
-      // In development builds, say what went wrong (and where we were calling).
+      // Say what went wrong, where we were calling and with which HTTP client,
+      // so a screenshot is enough to tell a network problem from a bug.
       throw ApiError(0, "Couldn't reach the server. Check your connection and try again."
-          '${kDebugMode ? '\n\n$method $uri\n$e' : ''}');
+          '\n\n$method $uri\n(${client.runtimeType}) $e');
     }
     dynamic data;
     try {
