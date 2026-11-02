@@ -228,7 +228,7 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
               if (r != null) ..._result(context, r),
               if (phase == _Phase.result || phase == _Phase.error) ...[
                 const SizedBox(height: 12),
-                FilledButton(onPressed: _countIn, child: const Text('Next puzzle')),
+                FilledButton(onPressed: _countIn, child: Text(phase == _Phase.error ? 'Try again' : 'Next puzzle')),
               ],
             ],
           ),

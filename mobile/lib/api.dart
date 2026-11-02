@@ -130,8 +130,10 @@ class Api extends ChangeNotifier {
       r = method == 'GET'
           ? await client.get(uri, headers: headers)
           : await client.post(uri, headers: headers, body: jsonEncode(body));
-    } catch (_) {
-      throw ApiError(0, "Couldn't reach the server. Check your connection and try again.");
+    } catch (e) {
+      // In development builds, say what went wrong (and where we were calling).
+      throw ApiError(0, "Couldn't reach the server. Check your connection and try again."
+          '${kDebugMode ? '\n\n$method $uri\n$e' : ''}');
     }
     dynamic data;
     try {
