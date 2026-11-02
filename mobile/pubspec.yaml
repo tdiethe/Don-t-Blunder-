@@ -7,6 +7,7 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
+  cupertino_http: ^2.4.0           # iOS: Apple's networking (proxies, trusted certificates)
   flutter:
     sdk: flutter
   flutter_secure_storage: ^11.2.0  # the session token, in the Keychain / Keystore
