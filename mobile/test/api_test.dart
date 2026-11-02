@@ -1,0 +1,74 @@
+import 'package:dont_blunder/api.dart';
+import 'package:dont_blunder/auth.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'fake_server.dart';
+
+void main() {
+  test('a fresh install starts a guest session and sends it as a bearer token', () async {
+    final server = FakeServer();
+    final store = MemoryTokenStore();
+    final api = Api(base: 'https://x', client: server.client, store: store);
+    await api.refreshMe();
+    expect(store.token, 'guest1');
+    expect(server.requests.last.headers['authorization'], 'Bearer guest1');
+    expect(api.signedIn, isFalse);
+    // A second launch reuses it.
+    final again = Api(base: 'https://x', client: server.client, store: store);
+    await again.refreshMe();
+    expect(server.requests.where((r) => r.url.path == '/api/app/session'), hasLength(1));
+  });
+
+  test('an ended session carries on as a new guest', () async {
+    final server = FakeServer();
+    final api = Api(base: 'https://x', client: server.client, store: MemoryTokenStore('stale'));
+    await api.refreshMe();
+    expect(api.sessionEnded, isTrue);
+    expect(server.requests.last.headers['authorization'], 'Bearer guest1');
+  });
+
+  test('server errors carry the message', () async {
+    final server = FakeServer();
+    final api = Api(base: 'https://x', client: server.client, store: MemoryTokenStore());
+    expect(() => api.get('/api/nope'), throwsA(isA<ApiError>().having((e) => e.message, 'message', 'Not found')));
+  });
+
+  group('sign-in', () {
+    late FakeServer server;
+    late Api api;
+    String? opened;
+
+    setUp(() {
+      server = FakeServer();
+      server.routes['POST /api/app/link-code'] = (_) => {'code': 'L1'};
+      server.routes['POST /api/app/token'] = (req) {
+        if (!req.body.contains('"T1"')) return {'detail': 'expired'};
+        server.tokens.add('signed');
+        return {'token': 'signed'};
+      };
+      api = Api(base: 'https://x', client: server.client, store: MemoryTokenStore());
+    });
+
+    test('swaps the code for a session token', () async {
+      final r = await signIn(api, 'google', webAuth: (url) async {
+        opened = url;
+        server.me = {...server.me, 'signed_in': true};
+        return 'dontblunder://auth?code=T1';
+      });
+      expect(r, isA<SignedIn>());
+      expect(Uri.parse(opened!).path, '/auth/google/login');
+      expect(Uri.parse(opened!).queryParameters, {'app': 'L1', 'next': '/profile'});
+      expect(server.requests.last.headers['authorization'], 'Bearer signed');
+      expect(api.signedIn, isTrue);
+    });
+
+    test('passes on a merge offer or an error', () async {
+      expect(await signIn(api, 'lichess', webAuth: (_) async => 'dontblunder://auth?merge=M9'),
+          isA<MergeOffer>().having((m) => m.token, 'token', 'M9'));
+      expect(await signIn(api, 'lichess', webAuth: (_) async => 'dontblunder://auth?error=cancelled'),
+          isA<Cancelled>());
+      expect(await signIn(api, 'lichess', webAuth: (_) async => 'dontblunder://auth?error=expired'),
+          isA<SignInFailed>());
+    });
+  });
+}

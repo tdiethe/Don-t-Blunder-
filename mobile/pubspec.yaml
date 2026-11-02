@@ -1,0 +1,31 @@
+name: dont_blunder
+description: "Chess puzzles from real blunders: find a move that doesn't lose."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0  # the session token, in the Keychain / Keystore
+  flutter_svg: ^2.2.0              # piece artwork
+  flutter_web_auth_2: ^5.1.0       # sign-in in the system browser (ASWebAuthenticationSession)
+  http: ^1.6.0
+  shared_preferences: ^2.5.0       # board and piece choices
+  url_launcher: ^6.3.0             # the website's About, Privacy, ... pages
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/pieces/chessnut/
+    - assets/pieces/fantasy/
+    - assets/pieces/celtic/
+    - assets/pieces/spatial/
+    - assets/pieces/papercut/

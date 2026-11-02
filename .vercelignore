@@ -9,3 +9,5 @@ data/
 *.pgn
 *.pgn.zst
 *.sqlite3*
+/mobile/
+/dont-blunder-brand/
