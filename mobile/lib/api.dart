@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
+
+import 'package:cupertino_http/cupertino_http.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -45,6 +48,15 @@ class MemoryTokenStore implements TokenStore {
   Future<void> clear() async => token = null;
 }
 
+/// On iOS, Apple's own networking (NSURLSession), as Safari uses: it follows
+/// the phone's proxy settings and trusts the certificates the phone trusts (on
+/// a work network that inspects traffic, Dart's own HTTP client fails with
+/// CERTIFICATE_VERIFY_FAILED). Elsewhere, Dart's.
+http.Client platformClient() {
+  if (Platform.isIOS || Platform.isMacOS) return CupertinoClient.defaultSessionConfiguration();
+  return http.Client();
+}
+
 /// The server's JSON API, with the app's session token as a bearer token.
 ///
 /// A fresh install starts as a guest (POST /api/app/session), like a first visit
@@ -59,7 +71,7 @@ class Api extends ChangeNotifier {
   bool sessionEnded = false;
 
   Api({this.base = apiBase, http.Client? client, TokenStore? store})
-      : client = client ?? http.Client(),
+      : client = client ?? platformClient(),
         store = store ?? SecureTokenStore();
 
   bool get signedIn => me?['signed_in'] == true;
