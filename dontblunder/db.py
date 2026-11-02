@@ -278,6 +278,17 @@ CREATE TABLE IF NOT EXISTS merge_requests (
     created_at DOUBLE PRECISION NOT NULL    -- unix seconds
 );
 
+-- Short-lived, single-use codes for the mobile app's sign-in, so that tokens
+-- never travel in URLs: "link" ties a browser sign-in to the app's player,
+-- "token" hands the resulting session token back to the app.
+CREATE TABLE IF NOT EXISTS app_codes (
+    code       TEXT PRIMARY KEY,
+    kind       TEXT NOT NULL,               -- link / token
+    user_id    TEXT,
+    token      TEXT,
+    created_at DOUBLE PRECISION NOT NULL    -- unix seconds
+);
+
 -- Progress of long ingestion runs, so they can resume.
 CREATE TABLE IF NOT EXISTS ingest_runs (
     source_file   TEXT PRIMARY KEY,

@@ -1,0 +1,67 @@
+# The Flutter app in mobile/: analyse and test it on every change to it, and
+# (by hand only) check that the iOS app builds.
+#
+# Cost: this repo is private, so Actions minutes count against the account's
+# allowance. The tests take ~3 Linux minutes. macOS minutes count 10×, so the
+# iOS build (~10 min ≈ 100 minutes of allowance) runs only when started from
+# the Actions tab.
+name: Mobile app
+
+on:
+  pull_request:
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  push:
+    branches: [main]
+    paths: ["mobile/**", ".github/workflows/mobile.yml"]
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: "Also build the iOS app (unsigned) on macOS"
+        type: boolean
+        default: true
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.47.7"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  ios:
+    if: github.event_name == 'workflow_dispatch' && inputs.ios
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign

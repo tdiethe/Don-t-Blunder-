@@ -185,6 +185,30 @@ def unlink(conn: Connection, user_id: str, provider: str) -> None:
     conn.commit()
 
 
+APP_CODE_TTL = 10 * 60  # seconds
+
+
+def app_code(conn: Connection, kind: str, user_id: str | None = None, token: str | None = None) -> str:
+    """A single-use code for the app's sign-in (see the app_codes table)."""
+    code = secrets.token_urlsafe(24)
+    conn.execute("DELETE FROM app_codes WHERE created_at < ?", (time.time() - APP_CODE_TTL,))
+    conn.execute("INSERT INTO app_codes (code, kind, user_id, token, created_at) VALUES (?,?,?,?,?)",
+                 (code, kind, user_id, token, time.time()))
+    conn.commit()
+    return code
+
+
+def take_app_code(conn: Connection, code: str | None, kind: str) -> dict | None:
+    """Use up a code: its row if it's valid, of this kind and fresh, else None."""
+    if not code:
+        return None
+    row = conn.execute("DELETE FROM app_codes WHERE code = ? RETURNING *", (code,)).fetchone()
+    conn.commit()
+    if not row or row["kind"] != kind or row["created_at"] < time.time() - APP_CODE_TTL:
+        return None
+    return row
+
+
 def delete_user(conn: Connection, user_id: str) -> None:
     """Erase a user and everything tied to them. Puzzle ratings they moved stay
     (those belong to the positions and say nothing about who played them)."""
@@ -192,6 +216,7 @@ def delete_user(conn: Connection, user_id: str) -> None:
 
     clubs.forget_user(conn, user_id)
     conn.execute("DELETE FROM merge_requests WHERE keep_id = ? OR drop_id = ?", (user_id, user_id))
+    conn.execute("DELETE FROM app_codes WHERE user_id = ?", (user_id,))
     for table in ("sessions", "identities", "issues", "attempts", "imports", "user_positions",
                   "storm_moves", "storm_runs", "feedback"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))

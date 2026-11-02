@@ -40,6 +40,7 @@ FEEDBACK_PER_HOUR = 5
 DONATE_PROVIDERS = {"revolut.com": "Revolut", "revolut.me": "Revolut", "paypal.com": "PayPal",
                     "paypal.me": "PayPal", "buymeacoffee.com": "Buy Me a Coffee", "ko-fi.com": "Ko-fi",
                     "stripe.com": "Stripe", "github.com": "GitHub Sponsors"}
+APP_SCHEME = "dontblunder"  # the mobile app's URL scheme: sign-ins finish at dontblunder://auth?...
 CLUB_CODES_PER_HOUR = 30  # wrong invite codes tried, per network (right ones are free)
 BLOCKED = "This account has been blocked. If you think that's a mistake, contact us (see the privacy page)."
 
@@ -106,6 +107,10 @@ class BlockIn(BaseModel):
 class PuzzleAdminIn(BaseModel):
     disabled: bool
     reason: str = ""
+
+
+class AppCodeIn(BaseModel):
+    code: str
 
 
 class UnlinkIn(BaseModel):
@@ -212,9 +217,23 @@ def create_app(target: str | os.PathLike | None = None,
         response.set_cookie(SESSION_COOKIE, token, max_age=YEAR, samesite="lax", httponly=True,
                             secure=public_base(request).startswith("https"))
 
+    def bearer(request: Request) -> str | None:
+        """The mobile app's session token (``Authorization: Bearer ...``)."""
+        auth_header = request.headers.get("authorization", "")
+        if auth_header[:7].lower() != "bearer ":
+            return None
+        return auth_header[7:].strip() or None
+
     def resolve_user(request: Request, response: Response, conn, create: bool) -> dict | None:
-        """The browser's user: from its session, else a legacy id cookie (migrated
-        to a session), else a new guest if ``create``."""
+        """The player: the app's bearer token if there is one; else the browser's
+        session, else a legacy id cookie (migrated to a session), else a new guest
+        if ``create``."""
+        token = bearer(request)
+        if token is not None:
+            user = accounts.session_user(conn, token)
+            if user is None:  # signed out, deleted, or a token from another server
+                raise HTTPException(401, "Your session has ended. Please sign in again.")
+            return user
         user = accounts.session_user(conn, request.cookies.get(SESSION_COOKIE))
         if user:
             return user
@@ -313,14 +332,17 @@ def create_app(target: str | os.PathLike | None = None,
         return f"{public_base(request)}/auth/{key}/callback"
 
     @app.get("/auth/{key}/login")
-    def login(key: str, request: Request, next: str | None = None):
+    def login(key: str, request: Request, next: str | None = None, app: str | None = None):
+        """Start a sign-in. ``app``: a link code from the mobile app (POST
+        /api/app/link-code): the sign-in then finishes back in the app."""
         p = providers.get(key)
         if p is None:
             raise HTTPException(404, "Unknown sign-in provider")
         state_token, verifier = secrets.token_urlsafe(16), auth.new_verifier()
         resp = RedirectResponse(
             auth.authorize_redirect(p, redirect_uri(request, key), state_token, verifier), 302)
-        value = "|".join([key, state_token, verifier, urllib.parse.quote(auth.safe_next(next), safe="")])
+        value = "|".join([key, state_token, verifier, urllib.parse.quote(auth.safe_next(next), safe=""),
+                          urllib.parse.quote(app or "", safe="")])
         resp.set_cookie(OAUTH_COOKIE, value, max_age=600, path="/auth", samesite="lax",
                         httponly=True, secure=public_base(request).startswith("https"))
         return resp
@@ -328,14 +350,17 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/auth/{key}/callback")
     def callback(key: str, request: Request, code: str | None = None,
                  state: str | None = None, error: str | None = None, conn=Depends(get_conn)):
+        parts = request.cookies.get(OAUTH_COOKIE, "").split("|")
+        app_link = urllib.parse.unquote(parts[4]) if len(parts) == 5 else ""
+
         def fail(reason: str) -> RedirectResponse:
-            resp = RedirectResponse(f"/?login_error={reason}", 303)
+            target = (f"{APP_SCHEME}://auth?error={reason}" if app_link else f"/?login_error={reason}")
+            resp = RedirectResponse(target, 303)
             resp.delete_cookie(OAUTH_COOKIE, path="/auth")
             return resp
 
-        parts = request.cookies.get(OAUTH_COOKIE, "").split("|")
         p = providers.get(key)
-        if (p is None or len(parts) != 4 or parts[0] != key or not state
+        if (p is None or len(parts) not in (4, 5) or parts[0] != key or not state
                 or not secrets.compare_digest(parts[1], state)):
             return fail("expired")
         if error or not code:
@@ -350,6 +375,21 @@ def create_app(target: str | os.PathLike | None = None,
         finally:
             if p.revoke and tokens.get("access_token"):
                 p.revoke(p, tokens["access_token"])
+
+        if app_link:  # finishing a sign-in that started in the app
+            link = accounts.take_app_code(conn, app_link, "link")
+            if link is None:
+                return fail("expired")
+            current = accounts.get_user(conn, link["user_id"])
+            result = accounts.sign_in_detail(conn, key, profile, current)
+            if result.merge_token:  # the app shows the merge offer, using its own token
+                target = f"{APP_SCHEME}://auth?merge={result.merge_token}"
+            else:
+                token = accounts.start_session(conn, result.user_id)
+                target = f"{APP_SCHEME}://auth?code={accounts.app_code(conn, 'token', token=token)}"
+            resp = RedirectResponse(target, 303)
+            resp.delete_cookie(OAUTH_COOKIE, path="/auth")
+            return resp
 
         current = resolve_user(request, Response(), conn, create=False)
         result = accounts.sign_in_detail(conn, key, profile, current)
@@ -415,6 +455,46 @@ def create_app(target: str | os.PathLike | None = None,
             accounts.unlink(conn, user["id"], body.provider)
         except accounts.AccountError as e:
             raise HTTPException(400, str(e))
+        return {"ok": True}
+
+    # --- The mobile app: bearer tokens instead of cookies -----------------------
+
+    @app.post("/api/app/session")
+    def app_session(request: Request, conn=Depends(get_conn)):
+        """A new guest for a fresh install: returns its session token."""
+        if not security.allow(conn, f"guest:{security.client_key(request)}", NEW_GUESTS_PER_HOUR, 3600):
+            raise HTTPException(429, "Too many new players from your network just now. Please try again later.")
+        return {"token": accounts.start_session(conn, accounts.new_user(conn)["id"])}
+
+    @app.post("/api/app/link-code")
+    def app_link_code(request: Request, conn=Depends(get_conn)):
+        """A single-use code that ties a browser sign-in (/auth/<provider>/login?app=CODE)
+        to the app's player, so their guest progress carries over."""
+        if bearer(request) is None:
+            raise HTTPException(401, "The app's session token is missing.")
+        user = resolve_user(request, Response(), conn, create=False)
+        return {"code": accounts.app_code(conn, "link", user_id=user["id"])}
+
+    @app.post("/api/app/token")
+    def app_token(body: AppCodeIn, conn=Depends(get_conn)):
+        """Swap the code from dontblunder://auth?code=... for the session token."""
+        row = accounts.take_app_code(conn, body.code, "token")
+        if row is None:
+            raise HTTPException(400, "That sign-in link has expired. Please try again.")
+        return {"token": row["token"]}
+
+    @app.post("/api/app/logout")
+    def app_logout(request: Request, conn=Depends(get_conn)):
+        accounts.end_session(conn, bearer(request))
+        return {"ok": True}
+
+    @app.post("/api/app/delete-account")
+    def app_delete_account(request: Request, conn=Depends(get_conn)):
+        """Delete the player and everything of theirs (the App Store requires this in-app)."""
+        if bearer(request) is None:
+            raise HTTPException(401, "The app's session token is missing.")
+        user = resolve_user(request, Response(), conn, create=False)
+        accounts.delete_user(conn, user["id"])
         return {"ok": True}
 
     @app.post("/auth/logout")
