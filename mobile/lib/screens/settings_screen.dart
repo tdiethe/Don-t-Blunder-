@@ -8,6 +8,7 @@ import '../config.dart';
 import '../pieces.dart';
 import '../prefs.dart';
 import '../widgets/board.dart';
+import 'connection_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   final Api api;
@@ -80,6 +81,12 @@ class SettingsScreen extends StatelessWidget {
           if (showDonate) ListTile(title: const Text('Donate'), onTap: () => _open('/donate')),
           ListTile(title: const Text('Privacy'), onTap: () => _open('/privacy')),
           ListTile(title: const Text('Terms'), onTap: () => _open('/terms')),
+          ListTile(
+            title: const Text('Connection test'),
+            subtitle: const Text("If puzzles won't load"),
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => ConnectionScreen(base: api.base))),
+          ),
           ListTile(
             title: const Text('Licences'),
             onTap: () => showLicensePage(context: context, applicationName: "Don't Blunder??"),
