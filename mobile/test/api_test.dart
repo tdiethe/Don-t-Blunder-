@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:dont_blunder/api.dart';
 import 'package:dont_blunder/auth.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,6 +72,46 @@ void main() {
           isA<Cancelled>());
       expect(await signIn(api, 'lichess', webAuth: (_) async => 'dontblunder://auth?error=expired'),
           isA<SignInFailed>());
+    });
+  });
+
+  group('sign in with Apple', () {
+    late FakeServer server;
+    late Api api;
+    Map<String, dynamic>? sent;
+
+    setUp(() {
+      server = FakeServer();
+      sent = null;
+      server.routes['POST /api/app/apple'] = (req) {
+        sent = jsonDecode(req.body) as Map<String, dynamic>;
+        if (sent!['identity_token'] == 'merge-me') return {'merge': 'M1'};
+        server.tokens.add('apple-session');
+        return {'token': 'apple-session'};
+      };
+      api = Api(base: 'https://x', client: server.client, store: MemoryTokenStore());
+    });
+
+    test('sends the token, raw nonce and name; Apple saw the nonce hashed', () async {
+      String? hashed;
+      final r = await signInWithApple(api, sheet: (h) async {
+        hashed = h;
+        return (identityToken: 'tok', name: 'Ann Lee');
+      });
+      expect(r, isA<SignedIn>());
+      expect(sent!['identity_token'], 'tok');
+      expect(sent!['name'], 'Ann Lee');
+      expect(hashed, sha256.convert(utf8.encode(sent!['nonce'] as String)).toString());
+      expect(server.requests.last.headers['authorization'], 'Bearer apple-session');
+    });
+
+    test('cancelled, merge offers, and no name', () async {
+      expect(await signInWithApple(api, sheet: (_) async => null), isA<Cancelled>());
+      expect(sent, isNull);
+      final r = await signInWithApple(api, sheet: (_) async => (identityToken: 'merge-me', name: null));
+      expect(r, isA<MergeOffer>().having((m) => m.token, 'token', 'M1'));
+      expect(sent!.containsKey('name'), isFalse);
+      expect(newNonce(), isNot(newNonce()));
     });
   });
 }
