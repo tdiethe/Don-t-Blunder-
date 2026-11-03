@@ -7,6 +7,7 @@ environment:
   sdk: ^3.11.0
 
 dependencies:
+  crypto: ^3.0.8
   cupertino_http: ^2.4.0           # iOS: Apple's networking (proxies, trusted certificates)
   flutter:
     sdk: flutter
@@ -15,6 +16,7 @@ dependencies:
   flutter_web_auth_2: ^5.1.0       # sign-in in the system browser (ASWebAuthenticationSession)
   http: ^1.6.0
   shared_preferences: ^2.5.0       # board and piece choices
+  sign_in_with_apple: ^8.2.0
   url_launcher: ^6.3.0             # the website's About, Privacy, ... pages
 
 dev_dependencies:

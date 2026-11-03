@@ -12,7 +12,10 @@ import 'config.dart';
 class ApiError implements Exception {
   final int status;
   final String message;
-  ApiError(this.status, this.message);
+
+  /// Technical detail for a "Details" section (what failed, and how).
+  final String? details;
+  ApiError(this.status, this.message, [this.details]);
 
   @override
   String toString() => message;
@@ -143,10 +146,10 @@ class Api extends ChangeNotifier {
           ? await client.get(uri, headers: headers)
           : await client.post(uri, headers: headers, body: jsonEncode(body));
     } catch (e) {
-      // Say what went wrong, where we were calling and with which HTTP client,
-      // so a screenshot is enough to tell a network problem from a bug.
-      throw ApiError(0, "Couldn't reach the server. Check your connection and try again."
-          '\n\n$method $uri\n(${client.runtimeType}) $e');
+      // The details say where we were calling, with which HTTP client, and what
+      // went wrong, so a screenshot is enough to tell a network problem from a bug.
+      throw ApiError(0, "Couldn't reach the server. Check your connection and try again.",
+          '$method $uri\n(${client.runtimeType}) $e');
     }
     dynamic data;
     try {

@@ -23,7 +23,7 @@ const Account = {
   linkPanel(accounts, next) {
     const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const label = (key) => (this.providers.find((p) => p.key === key) || {}).label ||
-      ({ lichess: "Lichess", google: "Google", chesscom: "Chess.com" }[key] || key);
+      ({ lichess: "Lichess", google: "Google", chesscom: "Chess.com", apple: "Apple" }[key] || key);
     const linked = new Set(accounts.map((a) => a.provider));
     const more = this.providers.filter((p) => !linked.has(p.key));
     return `<p>You sign in with ${accounts.map((a) => `<b>${esc(label(a.provider))}</b>` +

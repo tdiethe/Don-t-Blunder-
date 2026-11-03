@@ -1,14 +1,21 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../api.dart';
 import '../auth.dart';
 
 /// Your profile: rating, streaks, badges, and signing in (or linking another way
 /// to sign in), signing out and deleting your account.
+const _labels = {'lichess': 'Lichess', 'google': 'Google', 'chesscom': 'Chess.com', 'apple': 'Apple'};
+
 class ProfileScreen extends StatefulWidget {
   final Api api;
   final WebAuth? webAuth; // for tests
-  const ProfileScreen({super.key, required this.api, this.webAuth});
+  final AppleAuth? appleAuth; // for tests
+  final bool? offerApple; // for tests; otherwise on iOS
+  const ProfileScreen({super.key, required this.api, this.webAuth, this.appleAuth, this.offerApple});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -37,9 +44,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _signIn(String provider) async {
     setState(() => busy = true);
-    final r = widget.webAuth == null
-        ? await signIn(widget.api, provider)
-        : await signIn(widget.api, provider, webAuth: widget.webAuth!);
+    final SignInResult r;
+    if (provider == 'apple') {
+      r = widget.appleAuth == null
+          ? await signInWithApple(widget.api)
+          : await signInWithApple(widget.api, sheet: widget.appleAuth!);
+    } else {
+      r = widget.webAuth == null
+          ? await signIn(widget.api, provider)
+          : await signIn(widget.api, provider, webAuth: widget.webAuth!);
+    }
     if (!mounted) return;
     setState(() => busy = false);
     switch (r) {
@@ -221,7 +235,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       for (final a in accounts)
         ListTile(
           leading: const Icon(Icons.check_circle, color: Color(0xFF2E7D32)),
-          title: Text('${a['provider']}: ${a['username'] ?? ''}'),
+          title: Text('${_labels[a['provider']] ?? a['provider']}${a['username'] == null ? '' : ': ${a['username']}'}'),
+        ),
+      // Apple's own button, first, as Apple's guidelines ask.
+      if ((widget.offerApple ?? Platform.isIOS) && !linked.contains('apple'))
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SizedBox(
+            height: 44,
+            child: SignInWithAppleButton(
+              text: signedIn ? 'Link Apple' : 'Sign in with Apple',
+              style: Theme.of(context).brightness == Brightness.dark
+                  ? SignInWithAppleButtonStyle.white
+                  : SignInWithAppleButtonStyle.black,
+              onPressed: busy ? () {} : () => _signIn('apple'),
+            ),
+          ),
         ),
       for (final pr in providers.where((x) => !linked.contains(x['key'])))
         Padding(

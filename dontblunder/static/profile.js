@@ -3,7 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const PROVIDER_LABELS = { lichess: "Lichess", google: "Google", chesscom: "Chess.com" };
+const PROVIDER_LABELS = { lichess: "Lichess", google: "Google", chesscom: "Chess.com", apple: "Apple" };
 const CLOCK_LABELS = { varied: "Varied", adaptive: "Adaptive", 10: "10 s", 15: "15 s", 30: "30 s" };
 const ACCOUNT_URLS = {
   lichess: (u) => `https://lichess.org/@/${encodeURIComponent(u)}`,

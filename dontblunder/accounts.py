@@ -50,7 +50,7 @@ def identities(conn: Connection, user_id: str) -> list[dict]:
 
 
 MERGE_TTL = 15 * 60  # seconds a "merge that account into this one?" offer lasts
-PROVIDER_NAMES = {"lichess": "Lichess", "google": "Google", "chesscom": "Chess.com"}
+PROVIDER_NAMES = {"lichess": "Lichess", "google": "Google", "chesscom": "Chess.com", "apple": "Apple"}
 
 
 class AccountError(Exception):

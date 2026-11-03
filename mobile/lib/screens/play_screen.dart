@@ -44,6 +44,7 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
   Map<String, dynamic>? result;
   String? played;
   String? error;
+  String? errorDetails;
   Timer? _timer;
   Stopwatch? _clock;
   double left = 0;
@@ -107,6 +108,7 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
       setState(() {
         phase = _Phase.error;
         error = e.message;
+        errorDetails = e.details;
       });
     }
   }
@@ -154,6 +156,7 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
       setState(() {
         phase = _Phase.error;
         error = e.message;
+        errorDetails = e.details;
       });
     }
   }
@@ -247,7 +250,20 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
         return Text("Paused. Any puzzle you were on is set aside: it won't count for your rating, "
             "but it does end your streak. Resume when you're ready.", style: t.bodyLarge);
       case _Phase.error:
-        return Text(error ?? 'Something went wrong.', style: t.bodyLarge);
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(error ?? 'Something went wrong.', style: t.bodyLarge),
+          if (errorDetails != null)
+            ExpansionTile(
+              title: const Text('Details'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              expandedAlignment: Alignment.centerLeft,
+              children: [
+                SelectableText(errorDetails!, style: t.bodySmall),
+                Text('Settings → Connection test can help find the cause.', style: t.bodySmall),
+              ],
+            ),
+        ]);
       default:
         if (p == null) return const SizedBox.shrink();
         final white = p['fen'].toString().split(' ')[1] == 'w';

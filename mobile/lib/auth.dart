@@ -1,5 +1,10 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import 'api.dart';
 import 'config.dart';
@@ -59,5 +64,48 @@ Future<SignInResult> signIn(Api api, String provider, {WebAuth webAuth = _system
     return e.code == 'CANCELED' ? Cancelled() : SignInFailed(_errors['failed']!);
   } on ApiError catch (e) {
     return SignInFailed(e.message);
+  }
+}
+
+/// What Apple's sign-in sheet gives back: the identity token, and the player's
+/// name (only the first time they sign in to this app).
+typedef AppleCredential = ({String identityToken, String? name});
+
+/// Shows Apple's sign-in sheet; ``hashedNonce`` goes into the identity token.
+typedef AppleAuth = Future<AppleCredential?> Function(String hashedNonce);
+
+Future<AppleCredential?> _appleSheet(String hashedNonce) async {
+  try {
+    final c = await SignInWithApple.getAppleIDCredential(
+        scopes: [AppleIDAuthorizationScopes.fullName], nonce: hashedNonce);
+    final name = [c.givenName, c.familyName].whereType<String>().join(' ').trim();
+    return (identityToken: c.identityToken!, name: name.isEmpty ? null : name);
+  } on SignInWithAppleAuthorizationException catch (e) {
+    if (e.code == AuthorizationErrorCode.canceled) return null;
+    rethrow;
+  }
+}
+
+String newNonce() {
+  final r = Random.secure();
+  return base64Url.encode(List<int>.generate(32, (_) => r.nextInt(256))).replaceAll('=', '');
+}
+
+/// Sign in with Apple (iOS): Apple's own sheet, no browser. The server checks
+/// the identity token (POST /api/app/apple); like the other sign-ins, a guest's
+/// progress carries over and someone else's account comes back as a merge offer.
+Future<SignInResult> signInWithApple(Api api, {AppleAuth sheet = _appleSheet}) async {
+  final nonce = newNonce();
+  try {
+    final cred = await sheet(sha256.convert(utf8.encode(nonce)).toString());
+    if (cred == null) return Cancelled();
+    final r = await api.post('/api/app/apple', {'identity_token': cred.identityToken, 'nonce': nonce, 'name': ?cred.name});
+    if (r['merge'] != null) return MergeOffer(r['merge'] as String);
+    await api.setToken(r['token'] as String);
+    return SignedIn();
+  } on ApiError catch (e) {
+    return SignInFailed(e.message);
+  } catch (_) {
+    return SignInFailed(_errors['failed']!);
   }
 }

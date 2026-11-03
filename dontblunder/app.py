@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import (accounts, admin, auth, badges, changelog, clubs, db, summary, feedback, imports, profiles, security, service,
+from . import (accounts, admin, apple, auth, badges, changelog, clubs, db, summary, feedback, imports, profiles, security, service,
                storm, timemodel, trueskill)
 from .puzzles_json import seed_demo_if_empty
 from .grading import classify
@@ -111,6 +111,12 @@ class PuzzleAdminIn(BaseModel):
 
 class AppCodeIn(BaseModel):
     code: str
+
+
+class AppleIn(BaseModel):
+    identity_token: str
+    nonce: str  # the raw nonce; Apple's token carries its SHA-256
+    name: str | None = None  # Apple shares the player's name only on the first sign-in
 
 
 class UnlinkIn(BaseModel):
@@ -482,6 +488,34 @@ def create_app(target: str | os.PathLike | None = None,
         if row is None:
             raise HTTPException(400, "That sign-in link has expired. Please try again.")
         return {"token": row["token"]}
+
+    @app.post("/api/app/apple")
+    def app_apple(body: AppleIn, request: Request, conn=Depends(get_conn)):
+        """Sign in with Apple, in the iOS app. Like the browser sign-ins: a guest's
+        progress carries over, and an Apple ID that's someone else's account
+        comes back as a merge offer."""
+        token = bearer(request)
+        if token is None:
+            raise HTTPException(401, "The app's session token is missing.")
+        current = resolve_user(request, Response(), conn, create=False)
+        try:
+            claims = apple.verify(body.identity_token, body.nonce)
+        except apple.AppleError as e:
+            log.warning("Sign in with Apple refused: %s", e)
+            raise HTTPException(400, "Sign in with Apple didn't work. Please try again.")
+        except OSError:
+            log.exception("Couldn't fetch Apple's keys")
+            raise HTTPException(503, "Couldn't reach Apple just now. Please try again.")
+        known = conn.execute("SELECT username FROM identities WHERE provider = 'apple' AND subject = ?",
+                             (claims["sub"],)).fetchone()
+        name = " ".join((body.name or "").split())[:40] or (known["username"] if known else None)
+        result = accounts.sign_in_detail(conn, "apple", auth.Profile(claims["sub"], name), current)
+        if result.merge_token:
+            return {"merge": result.merge_token}
+        if result.user_id == current["id"]:
+            return {"token": token}  # same player: keep the session
+        accounts.end_session(conn, token)
+        return {"token": accounts.start_session(conn, result.user_id)}
 
     @app.post("/api/app/logout")
     def app_logout(request: Request, conn=Depends(get_conn)):

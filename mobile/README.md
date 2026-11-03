@@ -10,7 +10,7 @@ in both.
   the result with your streak, new badges, rating change and every move graded.
   Leaving the app mid-puzzle pauses it, as the pause button does.
 - **Leaderboard:** rating, streaks and Storm.
-- **Profile:** rating, streaks, badges; sign in or link Lichess or Google;
+- **Profile:** rating, streaks, badges; sign in or link Apple (iOS), Lichess or Google;
   merging accounts; sign out; **delete account** (Apple requires it in-app).
 - **Settings:** board colours, piece sets, clock; links to About, What's new,
   Suggestions, Privacy and Terms; Licences.
@@ -70,9 +70,14 @@ certificate and an App Store Connect API key as repository secrets: a later step
 
 ## Before submitting to the App Store
 
-- **Sign in with Apple.** Apple requires it (or an equivalent privacy-focused
-  login) in an app that offers Google sign-in. To do: the server needs an Apple
-  provider (Services ID, key), then a button in the app.
+- **Sign in with Apple** is in (iOS only, Apple's own sheet, no browser): the
+  app sends Apple's identity token and a nonce to `POST /api/app/apple`, which
+  checks Apple's signature and that the token is for `com.dontblunder.app` (set
+  `APPLE_BUNDLE_IDS` on the server if the bundle id changes). Nothing to set up
+  on the server. Still to do: revoking the player's Apple tokens when they
+  delete their account (Apple asks for this; it needs a Sign in with Apple key),
+  and Sign in with Apple on the website, so an Apple-only player can sign in
+  there too (until then, they can link Lichess or Google in the app).
 - **No donate link** in the iOS app (it would count as an in-app purchase); the
   app already leaves it out on iOS.
 - **Piece sets:** cburnett and merida are GPL, which doesn't mix with App Store
