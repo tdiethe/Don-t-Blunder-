@@ -3,7 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const PROVIDER_LABELS = { lichess: "Lichess", google: "Google", chesscom: "Chess.com", apple: "Apple" };
+const PROVIDER_LABELS = { lichess: "Lichess", google: "Google", apple: "Apple" };
 
 const GLYPHS = { K: "♔♚", Q: "♕♛", R: "♖♜", B: "♗♝", N: "♘♞", P: "♙♟" };
 

@@ -52,7 +52,7 @@ launch.
   repository's secrets to `DATABASE_URL`. The `GITHUB_DISPATCH_TOKEN` in Vercel
   should be a fine-grained token for this repository only, with only *Actions:
   read and write*.
-* **OAuth apps** (Google, Chess.com): keep their client secrets only in
+* **OAuth apps** (Google): keep their client secrets only in
   Vercel's environment variables.
 
 ## Known limits
@@ -68,7 +68,7 @@ launch.
 ## Before a public launch
 
 - [ ] `ADMINS`, `CONTACT_EMAIL` and (optionally) `DONATE_URL` set in Vercel
-- [ ] 2FA on GitHub, Vercel, Neon, Google Cloud and Chess.com developer accounts
+- [ ] 2FA on GitHub, Vercel, Neon and Google Cloud accounts
 - [ ] A recent database backup, and a test restore
 - [ ] Vercel spend/usage notifications on
 - [ ] Merge Dependabot's first PRs

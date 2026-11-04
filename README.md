@@ -64,8 +64,8 @@ Every page's footer has **Suggestions** (stored for admins to read) and, once
 [docs/security.md](docs/security.md).
 
 Players can play as
-guests or sign in with Lichess (always on), Google or Chess.com (on when
-configured): see [docs/sign-in.md](docs/sign-in.md). Signed-in players can import
+guests or sign in with Lichess (always on), Google (on when configured) or,
+in the iOS app, Apple: see [docs/sign-in.md](docs/sign-in.md). Signed-in players can import
 their Lichess or Chess.com games at `/import` and then practise on just those:
 see [docs/import-games.md](docs/import-games.md).
 

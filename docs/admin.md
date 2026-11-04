@@ -9,12 +9,12 @@ Set the `ADMINS` environment variable (in Vercel: *Settings → Environment
 Variables*, then redeploy) to a comma-separated list of `provider:username`:
 
 ```
-ADMINS=lichess:tdiethe,chesscom:someone
+ADMINS=lichess:tdiethe,lichess:someone
 ```
 
-Only Lichess and Chess.com accounts can be admins, because their usernames are
-unique. Google sign-in gives a display name, which isn't. The admin must be
-signed in with that account, or have it linked in Settings. Nothing a request
+Only Lichess accounts can be admins, because their usernames are unique. Google
+sign-in gives a display name, which isn't. The admin must be signed in with that
+account, or have it linked in Settings. Nothing a request
 does can make someone an admin, and admins can't be blocked from the admin area.
 Remove them from `ADMINS` first.
 

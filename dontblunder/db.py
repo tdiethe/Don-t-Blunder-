@@ -143,7 +143,7 @@ CREATE TABLE IF NOT EXISTS model_params (
     n     INTEGER NOT NULL DEFAULT 0
 );
 
--- Sign-in identities (lichess / google / chesscom account → our user).
+-- Sign-in identities (lichess / google / apple account → our user).
 CREATE TABLE IF NOT EXISTS identities (
     provider   TEXT NOT NULL,
     subject    TEXT NOT NULL,               -- the provider's stable user id

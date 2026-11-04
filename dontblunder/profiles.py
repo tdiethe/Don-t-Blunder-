@@ -8,7 +8,7 @@ a cookie that still signs you in.
 Names shown in public, in order of preference:
 
 1. a display name the player chose in Settings;
-2. their Lichess or Chess.com username (already public on those sites);
+2. their Lichess username (already public there);
 3. for Google-only players, first name and initial ("Tom D."), because Google
    gives us the real full name.
 """
@@ -31,7 +31,7 @@ PROVISIONAL_SIGMA = 4.0  # matches the "?" shown next to ratings
 TOP = 50
 PERIODS = {"all": None, "week": 7 * 86400, "day": 86400}
 DISPLAY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.\-]{1,22}[A-Za-z0-9_.]$")
-CHESS_SITES = ("lichess", "chesscom")
+CHESS_SITES = ("lichess",)
 
 
 class SettingsError(ValueError):

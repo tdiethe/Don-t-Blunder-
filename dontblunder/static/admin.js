@@ -4,7 +4,7 @@
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const PROVIDERS = { lichess: "Lichess", google: "Google", chesscom: "Chess.com", apple: "Apple" };
+const PROVIDERS = { lichess: "Lichess", google: "Google", apple: "Apple" };
 const n = (v) => (v ?? 0).toLocaleString();
 const pct = (v) => (v === null || v === undefined ? "–" : `${Math.round(100 * v)}%`);
 

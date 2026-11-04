@@ -1,9 +1,8 @@
 """The admin area: puzzles, players, imports and mining, and an audit log.
 
 Admins are listed in the ADMINS environment variable as ``provider:username``
-pairs (Lichess or Chess.com, whose usernames are unique), e.g.
-``ADMINS=lichess:tdiethe,chesscom:someone``. Nothing a request does can make
-someone an admin. A player is an admin while signed in with a listed account.
+pairs, e.g. ``ADMINS=lichess:tdiethe``. Only Lichess accounts qualify, because
+their usernames are unique. Nothing a request does can make someone an admin. A player is an admin while signed in with a listed account.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from .grading import classify
 
 logger = logging.getLogger("dontblunder")  # (``log`` is the audit log, below)
 
-ADMIN_SITES = ("lichess", "chesscom")
+ADMIN_SITES = ("lichess",)
 PAGE = 50
 SETTLED_SIGMA = 4.0  # a puzzle's rating is "settled" below this (matches players' "?")
 # Puzzle list columns an admin can sort by, with each one's natural first direction.
@@ -82,7 +81,7 @@ def admins_from_env(env=os.environ) -> set[tuple[str, str]]:
     for item in ignored:
         if item not in _warned:  # once per instance, in the Vercel logs
             _warned.add(item)
-            logger.warning("ADMINS: ignoring %r: write it as lichess:<username> or chesscom:<username>", item)
+            logger.warning("ADMINS: ignoring %r: write it as lichess:<username>", item)
     return valid
 
 

@@ -8,7 +8,7 @@ import '../auth.dart';
 
 /// Your profile: rating, streaks, badges, and signing in (or linking another way
 /// to sign in), signing out and deleting your account.
-const _labels = {'lichess': 'Lichess', 'google': 'Google', 'chesscom': 'Chess.com', 'apple': 'Apple'};
+const _labels = {'lichess': 'Lichess', 'google': 'Google', 'apple': 'Apple'};
 
 class ProfileScreen extends StatefulWidget {
   final Api api;
