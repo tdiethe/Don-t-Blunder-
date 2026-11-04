@@ -22,7 +22,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     _load();
   }
 
-  void _load() => setState(() => data = widget.api.get('/api/leaderboard?board=$board'));
+  void _load() => setState(() {
+        data = widget.api.get('/api/leaderboard?board=$board');
+      });
 
   String _value(Map e) => switch (board) {
         'rating' => '${e['value']}',

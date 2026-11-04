@@ -31,11 +31,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _load();
   }
 
-  void _load() => setState(() => data = () async {
-        final profile = await widget.api.get('/api/profile');
-        final providers = await widget.api.getAny('/api/auth/providers') as List;
-        return (profile, providers);
-      }());
+  void _load() => setState(() {
+        data = () async {
+          final profile = await widget.api.get('/api/profile');
+          final providers = await widget.api.getAny('/api/auth/providers') as List;
+          return (profile, providers);
+        }();
+      });
 
   void _say(String message) {
     if (!mounted) return;
