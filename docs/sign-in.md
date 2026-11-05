@@ -21,6 +21,7 @@ database, so "Sign out" really ends them. No secret key needs configuring.
 |---|---|---|
 | **Lichess** | Always on | None. Lichess OAuth needs no app registration |
 | **Google** | On when configured | Two environment variables (below) |
+| **Apple** | Always on, iOS app only | None to sign in; a key to revoke on account deletion (below) |
 
 We only read the player's id, username (and lichess rating). Lichess access
 tokens are revoked immediately after reading the account.
@@ -42,6 +43,40 @@ tokens are revoked immediately after reading the account.
    `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then redeploy. A "Sign in with
    Google" button appears on the entry page, and "Link Google" in Settings.
    `/api/auth/providers` lists the providers that are switched on.
+
+## Apple
+
+Sign in with Apple works in the iOS app with nothing to set up: the app uses
+Apple's own sign-in sheet, and the server checks Apple's identity token against
+Apple's published keys (see `dontblunder/apple.py`).
+
+**Revoking.** Apple requires that deleting an account also ends the player's
+Sign in with Apple link to the app. At sign-in the app sends Apple's one-off
+authorization code, which the server exchanges for a refresh token and keeps
+with the identity. Deleting the account, or unlinking Apple in the app, revokes
+that token with Apple. If Apple can't be reached, the account is deleted anyway
+and the failure is logged. Both calls need a Sign in with Apple key:
+
+1. [Apple Developer](https://developer.apple.com/account) → **Certificates,
+   Identifiers & Profiles → Keys → +**. Name it (e.g. "Don't Blunder Sign in
+   with Apple"), tick **Sign in with Apple**, click **Configure** and choose the
+   app's App ID (`com.dontblunder.app`) as the primary App ID. **Save →
+   Continue → Register**.
+2. **Download** the `.p8` file. Apple only lets you download it once: keep it
+   somewhere safe (a password manager), not in the repository. Note the **Key
+   ID** shown on the key's page.
+3. Find your **Team ID** under **Membership details**. It's the 10-character
+   team identifier Xcode signs the app with.
+4. In Vercel → project → **Settings → Environment Variables**, add
+   `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` (paste the whole
+   `.p8` file, including the `BEGIN`/`END` lines), then redeploy.
+5. Check `/api/health`: `"apple_revoking"` should be `"on"` (`"off"`: a
+   variable is missing; `"bad key"`: the private key didn't load).
+
+Players who signed in with Apple before the key was set up have no stored
+token, so their sign-in can't be revoked from here. Signing in with Apple again
+stores one. They can also end it themselves, in their Apple Account settings
+on an iPhone (the list of apps using Sign in with Apple).
 
 ## Chess.com
 

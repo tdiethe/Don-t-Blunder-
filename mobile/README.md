@@ -73,11 +73,12 @@ certificate and an App Store Connect API key as repository secrets: a later step
 - **Sign in with Apple** is in (iOS only, Apple's own sheet, no browser): the
   app sends Apple's identity token and a nonce to `POST /api/app/apple`, which
   checks Apple's signature and that the token is for `com.dontblunder.app` (set
-  `APPLE_BUNDLE_IDS` on the server if the bundle id changes). Nothing to set up
-  on the server. Still to do: revoking the player's Apple tokens when they
-  delete their account (Apple asks for this; it needs a Sign in with Apple key),
-  and Sign in with Apple on the website, so an Apple-only player can sign in
-  there too (until then, they can link Lichess or Google in the app).
+  `APPLE_BUNDLE_IDS` on the server if the bundle id changes). Deleting the
+  account (or unlinking Apple) revokes the player's Apple sign-in, as Apple
+  requires. That needs a Sign in with Apple key on the server: see
+  [docs/sign-in.md](../docs/sign-in.md#apple). Still to do: Sign in with Apple
+  on the website, so an Apple-only player can sign in there too (until then,
+  they can link Lichess or Google in the app).
 - **No donate link** in the iOS app (it would count as an in-app purchase); the
   app already leaves it out on iOS.
 - **Piece sets:** cburnett and merida are GPL, which doesn't mix with App Store

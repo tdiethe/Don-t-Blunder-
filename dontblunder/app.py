@@ -117,6 +117,7 @@ class AppleIn(BaseModel):
     identity_token: str
     nonce: str  # the raw nonce; Apple's token carries its SHA-256
     name: str | None = None  # Apple shares the player's name only on the first sign-in
+    authorization_code: str | None = None  # exchanged for a refresh token, to revoke later
 
 
 class UnlinkIn(BaseModel):
@@ -303,6 +304,7 @@ def create_app(target: str | os.PathLike | None = None,
             "admins": len(admin.parse_admins(os.environ.get("ADMINS", ""))[0]),
             "admins_ignored": len(admin.parse_admins(os.environ.get("ADMINS", ""))[1]),
             "suggestion_emails": feedback.notifications_configured(),
+            "apple_revoking": apple.revoking_status(),  # see apple.py
         }
         if config_error:
             return info
@@ -510,6 +512,15 @@ def create_app(target: str | os.PathLike | None = None,
                              (claims["sub"],)).fetchone()
         name = " ".join((body.name or "").split())[:40] or (known["username"] if known else None)
         result = accounts.sign_in_detail(conn, "apple", auth.Profile(claims["sub"], name), current)
+        if body.authorization_code and apple.revoking_configured():
+            try:
+                refresh = apple.refresh_token(body.authorization_code)
+            except Exception:  # signing in mustn't fail over this; see revoke_apple
+                log.exception("Couldn't get an Apple refresh token")
+            else:
+                conn.execute("UPDATE identities SET refresh_token = ? WHERE provider = 'apple' AND subject = ?",
+                             (refresh, claims["sub"]))
+                conn.commit()
         if result.merge_token:
             return {"merge": result.merge_token}
         if result.user_id == current["id"]:

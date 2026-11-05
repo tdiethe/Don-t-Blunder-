@@ -67,9 +67,10 @@ Future<SignInResult> signIn(Api api, String provider, {WebAuth webAuth = _system
   }
 }
 
-/// What Apple's sign-in sheet gives back: the identity token, and the player's
-/// name (only the first time they sign in to this app).
-typedef AppleCredential = ({String identityToken, String? name});
+/// What Apple's sign-in sheet gives back: the identity token, a one-off code the
+/// server exchanges for a token it revokes if the player deletes their account,
+/// and the player's name (only the first time they sign in to this app).
+typedef AppleCredential = ({String identityToken, String? code, String? name});
 
 /// Shows Apple's sign-in sheet; ``hashedNonce`` goes into the identity token.
 typedef AppleAuth = Future<AppleCredential?> Function(String hashedNonce);
@@ -79,7 +80,7 @@ Future<AppleCredential?> _appleSheet(String hashedNonce) async {
     final c = await SignInWithApple.getAppleIDCredential(
         scopes: [AppleIDAuthorizationScopes.fullName], nonce: hashedNonce);
     final name = [c.givenName, c.familyName].whereType<String>().join(' ').trim();
-    return (identityToken: c.identityToken!, name: name.isEmpty ? null : name);
+    return (identityToken: c.identityToken!, code: c.authorizationCode, name: name.isEmpty ? null : name);
   } on SignInWithAppleAuthorizationException catch (e) {
     if (e.code == AuthorizationErrorCode.canceled) return null;
     rethrow;
@@ -99,7 +100,7 @@ Future<SignInResult> signInWithApple(Api api, {AppleAuth sheet = _appleSheet}) a
   try {
     final cred = await sheet(sha256.convert(utf8.encode(nonce)).toString());
     if (cred == null) return Cancelled();
-    final r = await api.post('/api/app/apple', {'identity_token': cred.identityToken, 'nonce': nonce, 'name': ?cred.name});
+    final r = await api.post('/api/app/apple', {'identity_token': cred.identityToken, 'nonce': nonce, 'authorization_code': ?cred.code, 'name': ?cred.name});
     if (r['merge'] != null) return MergeOffer(r['merge'] as String);
     await api.setToken(r['token'] as String);
     return SignedIn();

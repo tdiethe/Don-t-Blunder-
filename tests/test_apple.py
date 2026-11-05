@@ -146,3 +146,126 @@ def test_app_sign_in_with_apple(make_client, fake, signer):
     # Bad tokens and missing sessions.
     assert c.post("/api/app/apple", json={"identity_token": signer.token(), "nonce": "wrong"}).status_code == 400
     assert make_client().post("/api/app/apple", json={"identity_token": "x", "nonce": "y"}).status_code == 401
+
+
+# --- Revoking Apple sign-in (Apple requires it when an account is deleted) ------
+
+
+@pytest.fixture
+def apple_key(monkeypatch):
+    """Our Sign in with Apple key (made here, test-only), set as on Vercel."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                            serialization.NoEncryption()).decode()
+    monkeypatch.setenv("APPLE_TEAM_ID", "TEAM123")
+    monkeypatch.setenv("APPLE_KEY_ID", "KEY123")
+    monkeypatch.setenv("APPLE_PRIVATE_KEY", pem.replace("\n", "\\n"))  # as a one-line env value
+    return key
+
+
+@pytest.fixture
+def apple_server(monkeypatch):
+    """Stands in for Apple's token and revoke endpoints; records what we sent."""
+    calls = []
+
+    def post(url, form):
+        calls.append((url, form))
+        if calls[-1][0] == apple.TOKEN_URL:
+            if form["code"] == "bad-code":
+                raise OSError("Apple said no")
+            return json.dumps({"refresh_token": f"rt-for-{form['code']}", "access_token": "at"}).encode()
+        if form["token"] == "rt-for-flaky":
+            raise OSError("Apple is down")
+        return b""
+
+    monkeypatch.setattr(apple, "_post", post)
+    return calls
+
+
+def test_client_secret_is_signed_with_our_key(apple_key):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+
+    secret = apple.client_secret(now=1000)
+    head, body, sig = secret.split(".")
+    dec = lambda s: base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))  # noqa: E731
+    assert json.loads(dec(head)) == {"alg": "ES256", "kid": "KEY123"}
+    assert json.loads(dec(body)) == {"iss": "TEAM123", "iat": 1000, "exp": 1000 + apple.SECRET_TTL,
+                                     "aud": apple.ISSUER, "sub": apple.DEFAULT_AUDIENCE}
+    raw = dec(sig)
+    assert len(raw) == 64  # JWS wants r || s, not DER
+    der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    apple_key.public_key().verify(der, f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))  # raises if bad
+
+
+def _apple_sign_in(c, signer, code, sub="001234.abcd"):
+    r = c.post("/api/app/apple", json={"identity_token": signer.token(sub=sub), "nonce": "raw-nonce",
+                                       "authorization_code": code})
+    assert r.status_code == 200
+    if "token" in r.json():
+        c.headers["Authorization"] = f"Bearer {r.json()['token']}"
+    return r.json()
+
+
+def test_deleting_the_account_revokes_apple(make_client, signer, apple_key, apple_server):
+    c, _ = app_client(make_client)
+    _apple_sign_in(c, signer, "code-1")
+    exchange = apple_server[0]
+    assert exchange[0] == apple.TOKEN_URL and exchange[1]["grant_type"] == "authorization_code"
+    assert exchange[1]["client_id"] == apple.DEFAULT_AUDIENCE and exchange[1]["code"] == "code-1"
+    assert "rt-for-code-1" not in json.dumps(me(c))  # never sent back to the app
+    assert c.post("/api/app/delete-account").json() == {"ok": True}
+    url, form = apple_server[-1]
+    assert url == apple.REVOKE_URL and form["token"] == "rt-for-code-1"
+    assert form["token_type_hint"] == "refresh_token" and form["client_secret"].count(".") == 2
+
+
+def test_signing_in_again_keeps_the_newest_token(make_client, signer, apple_key, apple_server):
+    c, _ = app_client(make_client)
+    _apple_sign_in(c, signer, "code-1")
+    c2, _ = app_client(make_client)
+    _apple_sign_in(c2, signer, "code-2")  # another install, same Apple ID
+    _apple_sign_in(c2, signer, "bad-code")  # a failed exchange keeps the last good token
+    c2.post("/api/app/delete-account")
+    assert [f["token"] for u, f in apple_server if u == apple.REVOKE_URL] == ["rt-for-code-2"]
+
+
+def test_unlinking_apple_revokes_it(make_client, fake, signer, apple_key, apple_server):
+    c, _ = app_client(make_client)
+    q = app_sign_in(c, fake, "lichess", "bob")
+    c.headers["Authorization"] = f"Bearer {c.post('/api/app/token', json={'code': q['code']}).json()['token']}"
+    _apple_sign_in(c, signer, "code-3", sub="bob.apple")  # links Apple to bob's account
+    assert {a["provider"] for a in me(c)["accounts"]} == {"lichess", "apple"}
+    revoked = lambda: [f["token"] for u, f in apple_server if u == apple.REVOKE_URL]  # noqa: E731
+    assert c.post("/api/account/unlink", json={"provider": "apple"}).json() == {"ok": True}
+    assert revoked() == ["rt-for-code-3"]
+    _apple_sign_in(c, signer, "code-4", sub="bob.apple")  # linked again
+    assert c.post("/api/account/unlink", json={"provider": "lichess"}).json() == {"ok": True}
+    assert revoked() == ["rt-for-code-3"]  # unlinking another site leaves Apple alone
+
+
+def test_deleting_goes_ahead_when_apple_cant_revoke(make_client, signer, apple_key, apple_server, monkeypatch):
+    c, _ = app_client(make_client)
+    _apple_sign_in(c, signer, "flaky")  # its revoke call fails
+    assert c.post("/api/app/delete-account").json() == {"ok": True}  # deleted all the same
+    assert apple_server[-1][0] == apple.REVOKE_URL  # (after trying)
+    # Without the key configured: sign-in works, nothing is exchanged or revoked.
+    for k in ("APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"):
+        monkeypatch.delenv(k)
+    apple_server.clear()
+    c2, _ = app_client(make_client)
+    _apple_sign_in(c2, signer, "code-5", sub="someone.new")
+    assert c2.post("/api/app/delete-account").json() == {"ok": True}
+    assert apple_server == []
+
+
+def test_health_says_whether_revoking_works(make_client, apple_key, monkeypatch):
+    assert make_client().get("/api/health").json()["apple_revoking"] == "on"
+    monkeypatch.setenv("APPLE_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\\nnot a key\\n-----END PRIVATE KEY-----")
+    assert make_client().get("/api/health").json()["apple_revoking"] == "bad key"
+    monkeypatch.delenv("APPLE_KEY_ID")
+    assert make_client().get("/api/health").json()["apple_revoking"] == "off"
