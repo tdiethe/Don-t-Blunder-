@@ -401,8 +401,10 @@ def rerate(conn: Connection) -> dict:
     """Recompute every rating by replaying all rated attempts in order with the
     current model (used after a change to how attempts are scored).
 
-    Each player and puzzle restarts from the rating it had before its first
-    rated attempt, and gamma from its prior. The attempts' before/after columns
+    Each player restarts from the rating it had before its first rated attempt,
+    each puzzle from its prior (positions.prior_mu/prior_sigma, when feature
+    priors are on: see priors.py) or else the rating before its first attempt,
+    and gamma from its prior. The attempts' before/after columns
     are rewritten too, so rating graphs and the calibration check match the new
     numbers. Pass counts are recounted from the attempts (outcomes can change when
     puzzles are re-verified: see recheck); outcomes and times are untouched.
@@ -414,13 +416,16 @@ def rerate(conn: Connection) -> dict:
            FROM attempts ORDER BY id""").fetchall()
     users: dict[str, Rating] = {}
     puzzles: dict[int, Rating] = {}
+    priors = {r["id"]: Rating(r["prior_mu"], r["prior_sigma"]) for r in conn.execute(
+        "SELECT id, prior_mu, prior_sigma FROM positions WHERE prior_mu IS NOT NULL")}
     gamma, timed, replayed = timemodel.GAMMA_PRIOR, 0, 0
     updates = []
     for r in rows:
         if r["outcome"] == "skip":  # set aside unrated, with no puzzle or gamma snapshot
             continue
         u = users.get(r["user_id"]) or Rating(r["user_mu_before"], r["user_sigma_before"])
-        p = puzzles.get(r["position_id"]) or Rating(r["pos_mu_before"], r["pos_sigma_before"])
+        p = (puzzles.get(r["position_id"]) or priors.get(r["position_id"])
+             or Rating(r["pos_mu_before"], r["pos_sigma_before"]))
         g, x = gamma, None
         if not r["rated"] or r["outcome"] not in ("pass", "partial", "fail"):
             # Replays and skips change nothing; their rows keep a snapshot of the ratings then.

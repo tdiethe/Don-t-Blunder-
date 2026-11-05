@@ -24,6 +24,7 @@ import re
 import time
 from collections import deque
 from concurrent.futures import ProcessPoolExecutor
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Iterator, TextIO
@@ -58,6 +59,9 @@ class IngestOptions:
     max_per_game: int = 3
     thresholds: Thresholds = DEFAULT_THRESHOLDS
     source: str = "pgn"
+    # Count, for each known puzzle, the mined games that reached it (seen_games)
+    # and blundered there (seen_blunders): its blunder rate. ingest_texts sets it.
+    track_reached: bool = False
 
 
 @dataclass
@@ -281,6 +285,27 @@ def find_candidates(
     return out[: opts.max_per_game]
 
 
+def reached_positions(game: chess.pgn.Game, opts: IngestOptions) -> set[str]:
+    """The positions (EPD) in ``game`` where its mover *could* have been counted
+    blundering: the same player filters as find_candidates (rating, clock, at
+    least two legal moves). Counting these for known puzzles gives each puzzle's
+    blunder rate: of the mined games that reached it, how many blundered there."""
+    if game.headers.get("Variant", "Standard").lower() not in ("standard", "from position"):
+        return set()
+    out: set[str] = set()
+    board = game.board()
+    for node in game.mainline():
+        elo = _elo(game.headers, board.turn)
+        clock = node.clock()
+        if ((opts.min_elo is None or (elo is not None and elo >= opts.min_elo))
+                and (opts.max_elo is None or (elo is not None and elo <= opts.max_elo))
+                and (opts.min_clock is None or clock is None or clock >= opts.min_clock)
+                and board.legal_moves.count() >= 2):
+            out.add(board.epd())
+        board.push(node.move)
+    return out
+
+
 def game_url(headers: chess.pgn.Headers) -> str | None:
     from .security import safe_url  # PGN headers are untrusted text
 
@@ -311,20 +336,32 @@ def store_position(
     epd = cand.board.epd()
     existing = conn.execute("SELECT id FROM positions WHERE epd = ?", (epd,)).fetchone()
     if existing:
-        conn.execute("UPDATE positions SET occurrences = occurrences + 1 WHERE id = ?", (existing["id"],))
+        # Another player blundered here: a strong hint the position is hard. The
+        # blunder_elo columns hold these later blunderers (the first is mover_elo);
+        # seen_games, the games that reached it, is counted in ingest_texts.
+        elo = cand.mover_elo
+        conn.execute(
+            """UPDATE positions SET occurrences = occurrences + 1, seen_blunders = seen_blunders + ?,
+                   blunder_elo_sum = blunder_elo_sum + ?, blunder_elo_n = blunder_elo_n + ?
+               WHERE id = ?""",
+            (1 if opts.track_reached else 0, elo or 0, 1 if elo else 0, existing["id"]))
         return None
 
     h = cand.headers
     cur = conn.execute(
         """INSERT INTO positions (epd, fen, blunder_uci, blunder_san, blunder_loss, best_win,
                n_legal, n_ok, source, game_url, ply, white, black, mover_elo, time_control,
-               clock_seconds, engine_depth, verified, prev_uci, prev_san)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?) RETURNING id""",
+               clock_seconds, engine_depth, verified, prev_uci, prev_san,
+               seen_games, seen_blunders)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?) RETURNING id""",
         (
             epd, cand.board.fen(), played.uci, played.san, played.loss, best_win,
             len(moves), n_ok, opts.source, game_url(h), cand.ply, h.get("White"),
             h.get("Black"), cand.mover_elo, h.get("TimeControl"), cand.clock, opts.depth,
             cand.prev_uci, cand.prev_san,
+            # This game reached it and blundered there (counted when mining tracks
+            # reaches: see ingest_texts).
+            *((1, 1) if opts.track_reached else (0, 0)),
         ),
     )
     pid = cur.fetchone()["id"]
@@ -377,12 +414,13 @@ def _init_worker(opts: IngestOptions, engine_path: str | None, threads: int, has
     threading._register_atexit(engine.close)
 
 
-def _analyse_text(text: str) -> list[tuple[dict, list[MoveEval]]]:
-    """Worker: parse one game, find candidates, evaluate every move of each."""
+def _analyse_text(text: str) -> tuple[list[tuple[dict, list[MoveEval]]], set[str]]:
+    """Worker: parse one game, find candidates, evaluate every move of each.
+    Also returns the positions the game reached (reached_positions)."""
     engine, opts = _worker["engine"], _worker["opts"]
     game = chess.pgn.read_game(io.StringIO(text))
     if game is None or game.errors:
-        return []
+        return [], set()
     out = []
     for cand in find_candidates(game, opts, engine):
         moves = engine.evaluate_all_moves(cand.board, opts.depth)
@@ -391,7 +429,7 @@ def _analyse_text(text: str) -> list[tuple[dict, list[MoveEval]]]:
             "mover_elo": cand.mover_elo, "clock": cand.clock, "drop": cand.drop,
             "headers": dict(cand.headers), "prev_uci": cand.prev_uci, "prev_san": cand.prev_san,
         }, moves))
-    return out
+    return out, reached_positions(game, opts)
 
 
 def _candidate(d: dict) -> Candidate:
@@ -456,6 +494,12 @@ def ingest_texts(
             conn.execute("INSERT INTO ingest_runs (source_file) VALUES (?)", (checkpoint,))
             conn.commit()
 
+    # Every known puzzle position, to count the mined games that reach each one
+    # (positions.seen_games): with seen_blunders, its blunder rate.
+    opts = dataclasses.replace(opts, track_reached=True)
+    known = {r["epd"] for r in conn.execute("SELECT epd FROM positions")}
+    reached: dict[str, int] = {}  # counted since the last commit
+
     pending_added = 0  # puzzles stored since the last commit
     done_upto = skip  # every game before this index is fully handled
     started = last_log = last_commit = time.monotonic()
@@ -463,6 +507,10 @@ def ingest_texts(
     def commit(finished: bool = False) -> None:
         """Commit stored puzzles together with the matching checkpoint."""
         nonlocal pending_added, last_commit
+        if reached:
+            conn.executemany("UPDATE positions SET seen_games = seen_games + ? WHERE epd = ?",
+                             [(n, epd) for epd, n in reached.items()])
+            reached.clear()
         if checkpoint:
             conn.execute(
                 """UPDATE ingest_runs SET games_seen = ?, puzzles_added = puzzles_added + ?,
@@ -497,11 +545,15 @@ def ingest_texts(
     def handle_oldest() -> None:
         nonlocal reached_limit, done_upto, pending_added
         idx, fut = window.popleft()
-        for cand_dict, moves in fut.result():
+        found, positions = fut.result()
+        for epd in positions & known:  # counted before this game's own new puzzles
+            reached[epd] = reached.get(epd, 0) + 1
+        for cand_dict, moves in found:
             stats.candidates += 1
             cand = _candidate(cand_dict)
             pid = store_position(conn, cand, moves, opts)
             if pid is not None:
+                known.add(cand.board.epd())  # its row counts this game already
                 stats.added += 1
                 pending_added += 1
                 reached_limit = limit is not None and stats.added >= limit
@@ -557,6 +609,7 @@ def ingest_texts(
         # Drop the uncommitted tail (at most ``commit_every`` seconds of work),
         # so the saved checkpoint always matches the saved puzzles.
         conn.rollback()
+        reached.clear()
         interrupted = isinstance(e, KeyboardInterrupt)
         if interrupted:
             log("interrupted: progress is saved; run the same command again to resume")

@@ -397,6 +397,22 @@ def rerate(conn: Connection, admin: dict) -> dict:
     return summary
 
 
+def priors_status(conn: Connection) -> dict:
+    """The puzzle-prior model (priors.py): its latest fit, and whether it's on."""
+    from . import priors
+    applied = conn.execute("SELECT COUNT(*) AS n FROM positions WHERE prior_mu IS NOT NULL").fetchone()["n"]
+    return {"enabled": priors.enabled(conn), "applied": applied, "report": priors.latest(conn)}
+
+
+def set_priors(conn: Connection, admin: dict, on: bool) -> dict:
+    """Switch feature priors on or off. The daily fit applies (or clears) them."""
+    from . import priors
+    priors.set_enabled(conn, on)
+    _log(conn, admin, "priors", "ratings", "feature priors on" if on else "feature priors off")
+    conn.commit()
+    return priors_status(conn)
+
+
 def set_supporter(conn: Connection, admin: dict, public_id: str, on: bool, note: str = "") -> None:
     """Mark a player as a donor (they get a supporter badge), or unmark them."""
     u = _user_by_public(conn, public_id)
