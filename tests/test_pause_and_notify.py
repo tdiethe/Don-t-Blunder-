@@ -70,7 +70,7 @@ def test_a_skipped_puzzle_replays_unrated(site):
 def test_admins_setting_is_checked(site, caplog, monkeypatch):
     monkeypatch.setattr(admin, "_warned", set())  # warnings are once per instance
     valid, ignored = admin.parse_admins(" lichess:Boss, tdiethe ,google:me, chesscom:x,")
-    assert valid == {("lichess", "boss"), ("chesscom", "x")} and ignored == ["tdiethe", "google:me"]
+    assert valid == {("lichess", "boss")} and ignored == ["tdiethe", "google:me", "chesscom:x"]
     with caplog.at_level(logging.WARNING, logger="dontblunder"):
         admin.admins_from_env({"ADMINS": "justaname"})
     assert "lichess:<username>" in caplog.text and "justaname" in caplog.text

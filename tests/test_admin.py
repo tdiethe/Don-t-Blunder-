@@ -48,7 +48,7 @@ def carol_pid(site):
 
 def test_admins_come_only_from_the_environment(site, monkeypatch):
     assert admin.admins_from_env({"ADMINS": "lichess:Boss, google:x, chesscom:y ,bad"}) == {
-        ("lichess", "boss"), ("chesscom", "y")}
+        ("lichess", "boss")}
     for who in ("carol", "guest"):
         c = site[who]
         assert c.get("/admin").status_code == 404

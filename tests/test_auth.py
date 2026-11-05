@@ -1,4 +1,4 @@
-"""Sign-in flows against a fake OAuth server standing in for lichess/Google/Chess.com."""
+"""Sign-in flows against a fake OAuth server standing in for lichess/Google."""
 
 import base64
 import json
@@ -95,8 +95,6 @@ def make_client(db_target, fake):
         "LICHESS_HOST": fake.url,
         "GOOGLE_CLIENT_ID": "gid", "GOOGLE_CLIENT_SECRET": "shh",
         "GOOGLE_AUTHORIZE_URL": f"{fake.url}/authorize", "GOOGLE_TOKEN_URL": f"{fake.url}/token",
-        "CHESSCOM_CLIENT_ID": "cid", "CHESSCOM_CLIENT_SECRET": "shh",
-        "CHESSCOM_AUTHORIZE_URL": f"{fake.url}/authorize", "CHESSCOM_TOKEN_URL": f"{fake.url}/token",
     })
     app = create_app(db_target, providers=providers)
     return lambda: TestClient(app)
@@ -123,8 +121,10 @@ def me(client):
 
 def test_providers_listed_only_when_configured(make_client):
     keys = [p["key"] for p in make_client().get("/api/auth/providers").json()]
-    assert keys == ["lichess", "google", "chesscom"]
-    assert list(auth.providers_from_env({})) == ["lichess"]  # Google/Chess.com need credentials
+    assert keys == ["lichess", "google"]
+    assert list(auth.providers_from_env({})) == ["lichess"]  # Google needs credentials
+    # Chess.com declined OAuth access, so its old settings switch nothing on.
+    assert list(auth.providers_from_env({"CHESSCOM_CLIENT_ID": "cid"})) == ["lichess"]
 
 
 def test_guest_progress_carries_over_to_lichess_account(make_client, fake):
@@ -157,13 +157,12 @@ def test_logout_ends_the_session(make_client, fake):
     assert me(c)["attempts"] == 1  # back to the same account
 
 
-@pytest.mark.parametrize("provider", ["google", "chesscom"])
-def test_openid_providers(make_client, fake, provider):
+def test_google_openid(make_client, fake):
     c = make_client()
-    r = sign_in(c, fake, provider, "judit")
+    r = sign_in(c, fake, "google", "judit")
     assert r.status_code == 303
     u = me(c)
-    assert u["signed_in"] and u["name"] == "Judit" and u["accounts"][0]["provider"] == provider
+    assert u["signed_in"] and u["name"] == "Judit" and u["accounts"][0]["provider"] == "google"
 
 
 def test_linking_a_second_provider_keeps_one_player(make_client, fake):
@@ -231,9 +230,10 @@ def test_legacy_cookie_is_migrated_to_a_session(make_client, db_target):
 
 def test_unknown_provider_404(make_client):
     assert make_client().get("/auth/myspace/login", follow_redirects=False).status_code == 404
+    assert make_client().get("/auth/chesscom/login", follow_redirects=False).status_code == 404
 
 
-@pytest.mark.parametrize("first,second", [("google", "lichess"), ("lichess", "google"), ("chesscom", "lichess")])
+@pytest.mark.parametrize("first,second", [("google", "lichess"), ("lichess", "google")])
 def test_link_either_way_round(make_client, fake, first, second):
     c = make_client()
     sign_in(c, fake, first, "anna")

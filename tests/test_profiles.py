@@ -32,7 +32,7 @@ def site(db_target):
     people["gina"] = player("google", "g1", "Gina Smith", 28.0, 12)
     people["guest"] = player(None, None, None, 40.0, 50)  # strongest, but not signed in
     people["newbie"] = player("lichess", "n1", "newbie", 35.0, 3)  # too few attempts
-    people["quiet"] = player("chesscom", "q1", "quiet", 32.0, 30)
+    people["quiet"] = player("lichess", "q1", "quiet", 32.0, 30)
     conn.execute("UPDATE users SET leaderboard = 0 WHERE id = ?", (people["quiet"][0],))
     now = time.time()
     for who, solved, ago in (("alice", 12, 3600), ("alice", 20, 10 * 86400), ("gina", 15, 60),

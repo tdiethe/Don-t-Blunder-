@@ -1,4 +1,4 @@
-"""Sign-in with Lichess, Google and Chess.com (OAuth 2.0 authorization code + PKCE).
+"""Sign-in with Lichess and Google (OAuth 2.0 authorization code + PKCE).
 
 Providers are configured from the environment:
 
@@ -6,12 +6,9 @@ Providers are configured from the environment:
   is any name (``LICHESS_CLIENT_ID``, default "dont-blunder").
 * Google: when ``GOOGLE_CLIENT_ID`` and ``GOOGLE_CLIENT_SECRET`` are set (from
   Google Cloud Console → Credentials → OAuth client, type "Web application").
-* Chess.com: when ``CHESSCOM_CLIENT_ID`` is set (``CHESSCOM_CLIENT_SECRET`` if
-  chess.com issued one). Chess.com grants OAuth access on application; the
-  endpoints default to oauth.chess.com and can be overridden.
 
-Google and Chess.com identify the user with an OpenID Connect ``id_token``. It
-comes straight from the provider's token endpoint over TLS, so its claims are
+Google identifies the user with an OpenID Connect ``id_token``. It comes
+straight from the provider's token endpoint over TLS, so its claims are
 read without verifying the signature (OpenID Connect Core §3.1.3.7).
 """
 
@@ -140,14 +137,6 @@ def providers_from_env(env=os.environ) -> dict[str, Provider]:
             env.get("GOOGLE_TOKEN_URL", "https://oauth2.googleapis.com/token"),
             env["GOOGLE_CLIENT_ID"], "openid profile", _oidc_profile,
             client_secret=env["GOOGLE_CLIENT_SECRET"],
-        )
-    if env.get("CHESSCOM_CLIENT_ID"):
-        out["chesscom"] = Provider(
-            "chesscom", "Chess.com",
-            env.get("CHESSCOM_AUTHORIZE_URL", "https://oauth.chess.com/authorize"),
-            env.get("CHESSCOM_TOKEN_URL", "https://oauth.chess.com/token"),
-            env["CHESSCOM_CLIENT_ID"], env.get("CHESSCOM_SCOPE", "openid profile"),
-            _oidc_profile, client_secret=env.get("CHESSCOM_CLIENT_SECRET") or None,
         )
     return out
 
