@@ -16,6 +16,7 @@ from dontblunder.ingest import (
     iter_games,
     open_text,
     prefilter,
+    reached_positions,
     store_position,
 )
 
@@ -93,6 +94,40 @@ def test_store_position_and_dedupe(db_target):
     assert conn.execute("SELECT COUNT(*) AS n FROM position_moves").fetchone()["n"] == 3
     assert store_position(conn, _cand(), _moves(48.2), opts) is None
     assert conn.execute("SELECT occurrences FROM positions").fetchone()["occurrences"] == 2
+
+
+def test_repeat_blunders_and_reaches_are_counted(db_target):
+    """Mining with reach tracking: each repeat blunder is counted with its
+    player's rating; reaches are added by ingest_texts (seen_games)."""
+    import dataclasses
+
+    conn = db.connect(db_target)
+    opts = dataclasses.replace(IngestOptions(depth=12, source="lichess"), track_reached=True)
+    pid = store_position(conn, _cand(), _moves(48.2), opts)
+    row = conn.execute("SELECT * FROM positions WHERE id = ?", (pid,)).fetchone()
+    assert (row["seen_games"], row["seen_blunders"], row["blunder_elo_n"]) == (1, 1, 0)
+    again = dataclasses.replace(_cand(), mover_elo=1900)
+    assert store_position(conn, again, _moves(48.2), opts) is None
+    row = conn.execute("SELECT * FROM positions WHERE id = ?", (pid,)).fetchone()
+    assert (row["occurrences"], row["seen_blunders"]) == (2, 2)
+    assert (row["blunder_elo_sum"], row["blunder_elo_n"]) == (1900, 1)
+    # Without tracking (e.g. a player's own imported games), reaches aren't known,
+    # so blunders aren't counted towards the rate either.
+    store_position(conn, again, _moves(48.2), IngestOptions())
+    row = conn.execute("SELECT * FROM positions WHERE id = ?", (pid,)).fetchone()
+    assert (row["occurrences"], row["seen_blunders"]) == (3, 2)
+
+
+def test_reached_positions_apply_the_player_filters():
+    game = games()[0]
+    seen = reached_positions(game, IngestOptions())
+    assert _cand().board.epd() in seen
+    assert chess.Board().epd() in seen  # the start (1. f3 was played from it)
+    assert len(seen) == 4  # four moves, four positions before them
+    # White (1500) is filtered out by a minimum rating; black (1420) too.
+    assert reached_positions(game, IngestOptions(min_elo=1600)) == set()
+    only_white = reached_positions(game, IngestOptions(min_elo=1450))
+    assert _cand().board.epd() in only_white and len(only_white) == 2
 
 
 def test_store_rejects_if_deep_analysis_disagrees():
@@ -174,6 +209,35 @@ def test_parallel_ingest_resumes_from_checkpoint(db_target):
     assert occ == 2  # nothing double-counted across the resume
 
     assert ingest_texts(conn, _texts(), opts, **quiet).games_read == 0  # finished: skipped
+
+
+# Reaches the position of FOOLS_MATE's blunder (after 1. f3 e5), but doesn't blunder.
+SAFE_AFTER_F3 = """[Event "Rated Blitz game"]
+[White "erin"]
+[Black "fred"]
+[WhiteElo "1600"]
+[BlackElo "1600"]
+[Result "*"]
+[TimeControl "180+0"]
+
+1. f3 { [%eval -0.4] [%clk 0:03:00] } 1... e5 { [%eval -0.3] [%clk 0:03:00] }
+2. e4 { [%eval -0.4] [%clk 0:02:58] } 2... Nc6 { [%eval -0.3] [%clk 0:02:57] } *
+"""
+
+
+@needs_stockfish
+def test_mining_counts_games_reaching_a_puzzle(db_target):
+    conn = db.connect(db_target)
+    quiet = dict(workers=1, log=lambda *_: None)
+    texts = lambda pgn: list(iter_game_texts(io.StringIO(pgn)))  # noqa: E731
+    ingest_texts(conn, texts(FOOLS_MATE), IngestOptions(depth=8), checkpoint="a", **quiet)
+    row = conn.execute("SELECT * FROM positions WHERE blunder_san = 'g4'").fetchone()
+    assert (row["seen_games"], row["seen_blunders"]) == (1, 1)
+    # Another game blunders there, and one gets there and doesn't.
+    ingest_texts(conn, texts(FOOLS_MATE + "\n" + SAFE_AFTER_F3), IngestOptions(depth=8), checkpoint="b", **quiet)
+    row = conn.execute("SELECT * FROM positions WHERE blunder_san = 'g4'").fetchone()
+    assert (row["seen_games"], row["seen_blunders"], row["occurrences"]) == (3, 2, 2)
+    assert (row["blunder_elo_sum"], row["blunder_elo_n"]) == (1500, 1)
 
 
 @needs_stockfish

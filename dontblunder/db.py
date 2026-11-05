@@ -289,6 +289,14 @@ CREATE TABLE IF NOT EXISTS app_codes (
     created_at DOUBLE PRECISION NOT NULL    -- unix seconds
 );
 
+-- Fits of the puzzle-prior model (priors.py): weights, fit quality and the
+-- comparison with the flat prior, as JSON. The admin page shows the latest.
+CREATE TABLE IF NOT EXISTS prior_fits (
+    id         {{pk}},
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    report     TEXT NOT NULL
+);
+
 -- Progress of long ingestion runs, so they can resume.
 CREATE TABLE IF NOT EXISTS ingest_runs (
     source_file   TEXT PRIMARY KEY,
@@ -341,6 +349,17 @@ MIGRATIONS = {
         # in a real game. NULL for puzzles mined before it was recorded.
         "prev_uci TEXT",
         "prev_san TEXT",
+        # Since mining began tracking them (see ingest.reached_positions): mined games
+        # that reached the position, and those of them that blundered there. With
+        # occurrences, a strong difficulty signal for the puzzle prior (priors.py).
+        "seen_games INTEGER NOT NULL DEFAULT 0",
+        "seen_blunders INTEGER NOT NULL DEFAULT 0",
+        # Ratings of the players who blundered here after the first (mover_elo).
+        "blunder_elo_sum INTEGER NOT NULL DEFAULT 0",
+        "blunder_elo_n INTEGER NOT NULL DEFAULT 0",
+        # The puzzle's prior rating from its features (priors.py), when switched on.
+        "prior_mu DOUBLE PRECISION",
+        "prior_sigma DOUBLE PRECISION",
     ],
 }
 

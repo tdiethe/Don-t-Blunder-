@@ -157,6 +157,12 @@ jobs:
             echo "Only $real real puzzles so far; keeping the demo ones."
           fi
 
+      # Learn puzzle priors from puzzle features, and apply them if switched on in
+      # the admin page (Model tab). See dontblunder/priors.py. About a minute.
+      - name: Fit puzzle priors
+        if: ${{ env.FIRST == 'true' }}
+        run: python -m dontblunder priors
+
       - name: Summary
         if: ${{ always() && env.DATABASE_URL != '' }}
         run: |

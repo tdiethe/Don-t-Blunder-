@@ -146,6 +146,16 @@ def cmd_rerate(args) -> None:
     print(json.dumps(rerate(db.connect(args.db))))
 
 
+def cmd_priors(args) -> None:
+    from . import priors
+
+    conn = db.connect(args.db)
+    if args.report_only:
+        print(json.dumps(priors.run(conn), indent=1))
+    else:
+        priors.daily(conn)
+
+
 def cmd_delete_source(args) -> None:
     conn = db.connect(args.db)
     n = conn.execute("SELECT COUNT(*) AS n FROM positions WHERE source = ?",
@@ -252,6 +262,10 @@ def main(argv: list[str] | None = None) -> None:
 
     sp = sub.add_parser("rerate", help="recompute all ratings by replaying every rated attempt")
     sp.set_defaults(func=cmd_rerate)
+
+    sp = sub.add_parser("priors", help="fit puzzle priors from puzzle features; apply them if switched on")
+    sp.add_argument("--report-only", action="store_true", help="fit and report, change no puzzle")
+    sp.set_defaults(func=cmd_priors)
 
     sp = sub.add_parser("delete-source",
                         help="delete puzzles from one source (e.g. demo), with their attempts")

@@ -1,0 +1,36 @@
+# Fit puzzle priors from puzzle features (dontblunder/priors.py) and, if switched
+# on in the admin page (Model tab), apply them. This also runs every day at the
+# end of "Mine lichess puzzles"; run it here to apply a change straight away.
+# Needs the DATABASE_URL repository secret. A couple of minutes, no Stockfish.
+name: Fit puzzle priors
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: fit-priors
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the app
+        run: pip install -q -e .
+      - name: Fit (and apply, if switched on)
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Add a repository secret named DATABASE_URL. See docs/mine-puzzles.md."
+            exit 1
+          fi
+          python -m dontblunder priors

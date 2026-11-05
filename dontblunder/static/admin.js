@@ -444,6 +444,65 @@ function timeModel(m) {
     <p id="rerate-msg" class="small" aria-live="polite"></p></section>`;
 }
 
+// The puzzle-prior model (priors.py): learnt from puzzle features, so unplayed
+// puzzles don't all start at 1500 ± 420.
+function priorsPanel(p) {
+  const r = p.report;
+  const toggle = `<button type="button" id="priors-toggle" class="btn ${p.enabled ? "secondary" : ""}"
+      data-on="${p.enabled ? 0 : 1}">${p.enabled ? "Switch off" : "Switch on"}</button>
+    <p id="priors-msg" class="small" aria-live="polite">${p.enabled
+      ? `On: ${n(p.applied)} puzzles have a feature prior.`
+      : p.applied ? `Off: the next daily fit returns ${n(p.applied)} puzzles to the flat prior.` : "Off: every puzzle starts at 1500 ± 420."}
+      Changes take effect at the next daily fit (the "Fit puzzle priors" workflow on GitHub; run it by hand to apply now).</p>`;
+  const intro = `<p class="small">Most puzzles have never been played. Instead of starting them all at 1500 ± 420, this
+    learns what makes a puzzle hard from the ones that have been played (how many moves are safe, how strong the
+    blunderer was, whether other players blundered there too, ...) and gives every puzzle a prior from its features.
+    The comparison below fits on 4/5 of the puzzles and predicts the <i>first</i> attempt at each of the rest:
+    switch it on if the features predict better.</p>`;
+  if (!r) return `<section class="panel section"><h2>Puzzle priors</h2>${intro}
+    <p>No fit yet: the daily job hasn't run.</p>${toggle}</section>`;
+  if (r.error) return `<section class="panel section"><h2>Puzzle priors</h2>${intro}
+    <p>${esc(r.error)} (fitted ${ago(r.created_at)})</p>${toggle}</section>`;
+  const ev = r.evaluation, fl = ev.flat, ft = ev.features;
+  const better = ev.log_loss_gain > 0;
+  return `<section class="panel section"><h2>Puzzle priors</h2>${intro}
+    <div class="stat-row compact">${stat(n(r.attempts), "attempts fitted")}${stat(n(r.puzzles_played), "puzzles played")}
+      ${stat(`± ${r.tau_elo}`, `unexplained spread <span class="small">(flat: ± ${r.flat_sigma_elo})</span>`)}
+      ${stat(pct(r.explained), "of puzzle difficulty explained")}</div>
+    <h3>First attempts at puzzles, predicted without their own data</h3>
+    <table><tr><td></td><td class="num">Log loss</td><td class="num">Brier</td><td class="num">Attempts</td></tr>
+      <tr><td>Flat prior (now${p.enabled ? ", before switching on" : ""})</td><td class="num">${fl.log_loss}</td><td class="num">${fl.brier}</td><td class="num">${n(fl.n)}</td></tr>
+      <tr><td>Feature prior</td><td class="num"><b>${ft.log_loss}</b></td><td class="num">${ft.brier}</td><td class="num">${n(ft.n)}</td></tr></table>
+    <p>${better ? `✅ The feature prior predicts fresh puzzles better (log loss ${ev.log_loss_gain} lower; lower is better).`
+      : "⚠️ The feature prior doesn't predict fresh puzzles better yet: leave it off until there's more data."}</p>
+    <h3>What makes a puzzle hard</h3>
+    <p class="small">Rating points per unit of each feature (± standard error). Positive: harder. Baseline ${r.intercept_elo}.
+      ${n(r.repeat_blunders)} puzzles were blundered in more than one game; ${n(r.tracked)} have a tracked blunder rate.</p>
+    <div class="table-scroll"><table><tr><td>Feature</td><td class="num">Rating points</td><td class="num">±</td></tr>
+      ${r.weights.map((w) => `<tr><td>${esc(w.desc)}</td><td class="num">${w.elo > 0 ? "+" : ""}${w.elo}</td>
+        <td class="num small">${w.se_elo}</td></tr>`).join("")}</table></div>
+    <p class="small">Fitted ${ago(r.created_at)} in ${r.seconds} s.</p>
+    ${toggle}</section>`;
+}
+
+function wirePriors() {
+  const b = $("priors-toggle");
+  if (!b) return;
+  b.onclick = async () => {
+    const on = b.dataset.on === "1";
+    if (!confirm(on ? "Use feature priors for unplayed puzzles from the next daily fit?"
+      : "Go back to the flat prior (1500 ± 420) for unplayed puzzles from the next daily fit?")) return;
+    b.disabled = true;
+    try {
+      await api("/api/admin/priors", { enabled: on });
+      show();
+    } catch (err) {
+      $("priors-msg").textContent = err.message;
+      b.disabled = false;
+    }
+  };
+}
+
 function wireRerate() {
   $("rerate").onclick = async () => {
     if (!confirm("Recompute every player's and puzzle's rating from all attempts so far?")) return;
@@ -463,14 +522,16 @@ function wireRerate() {
 
 async function modelView(params) {
   const days = params.get("days") || "";
-  const [d, m] = await Promise.all([
-    api(`/api/admin/calibration${days ? `?days=${encodeURIComponent(days)}` : ""}`), api("/api/model")]);
+  const [d, m, pr] = await Promise.all([
+    api(`/api/admin/calibration${days ? `?days=${encodeURIComponent(days)}` : ""}`), api("/api/model"),
+    api("/api/admin/priors")]);
+  const wire = () => { wireRerate(); wirePriors(); };
   const periods = [["", "All time"], ["30", "30 days"], ["7", "7 days"]].map(([v, l]) =>
     `<a href="#model${v ? `?days=${v}` : ""}" class="tab${v === days ? " on" : ""}">${l}</a>`).join("");
   if (!d.n) {
     return { html: `<div class="tabs small-tabs">${periods}</div><section class="panel section"><h2>Calibration</h2>
-      <p>No rated attempts with full model data yet. This fills in as people play.</p></section>${timeModel(m)}`,
-    after: wireRerate };
+      <p>No rated attempts with full model data yet. This fills in as people play.</p></section>${timeModel(m)}${priorsPanel(pr)}`,
+    after: wire };
   }
   const o = d.overall, mt = d.metrics;
   return { html: `<div class="tabs small-tabs">${periods}</div>
@@ -499,7 +560,7 @@ async function modelView(params) {
         ${d.bins.filter((b) => b.n).map((b) => `<tr><td>${Math.round(100 * b.from)}–${Math.round(100 * b.to)}%</td>
           <td class="num">${n(b.n)}</td><td class="num">${pct(b.predicted)}</td><td class="num">${pct(b.observed)}</td>
           <td class="num small">${pct(b.interval[0])}–${pct(b.interval[1])}</td></tr>`).join("")}</table></div>
-    </section>${timeModel(m)}`, after: wireRerate };
+    </section>${timeModel(m)}${priorsPanel(pr)}`, after: wire };
 }
 
 // --- Suggestions -----------------------------------------------------------

@@ -119,6 +119,10 @@ class AppleIn(BaseModel):
     name: str | None = None  # Apple shares the player's name only on the first sign-in
 
 
+class PriorsIn(BaseModel):
+    enabled: bool
+
+
 class UnlinkIn(BaseModel):
     provider: str
 
@@ -771,6 +775,14 @@ def create_app(target: str | os.PathLike | None = None,
     @app.get("/api/admin/calibration")
     def admin_calibration(days: float = 0, me=Depends(admin_user), conn=Depends(get_conn)):
         return admin.calibration(conn, days or None)
+
+    @app.get("/api/admin/priors")
+    def admin_priors(me=Depends(admin_user), conn=Depends(get_conn)):
+        return admin.priors_status(conn)
+
+    @app.post("/api/admin/priors")
+    def admin_set_priors(body: PriorsIn, me=Depends(admin_user), conn=Depends(get_conn)):
+        return admin.set_priors(conn, me, body.enabled)
 
     @app.post("/api/admin/rerate")
     def admin_rerate(me=Depends(admin_user), conn=Depends(get_conn)):
