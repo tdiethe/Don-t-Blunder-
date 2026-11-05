@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 import time
 import uuid
@@ -9,6 +10,8 @@ from dataclasses import dataclass
 
 from .auth import Profile
 from .db import Connection
+
+log = logging.getLogger("dontblunder")
 
 
 def new_user(conn: Connection, name: str | None = None) -> dict:
@@ -181,6 +184,8 @@ def unlink(conn: Connection, user_id: str, provider: str) -> None:
         raise AccountError("That account isn't linked.")
     if len(ids) < 2:
         raise AccountError("That's your only way to sign in, so it can't be unlinked.")
+    if provider == "apple":
+        revoke_apple(conn, user_id)
     conn.execute("DELETE FROM identities WHERE user_id = ? AND provider = ?", (user_id, provider))
     conn.commit()
 
@@ -209,11 +214,31 @@ def take_app_code(conn: Connection, code: str | None, kind: str) -> dict | None:
     return row
 
 
+def revoke_apple(conn: Connection, user_id: str) -> None:
+    """Revoke the player's Sign in with Apple tokens, before we forget them.
+    Best effort: if Apple can't be reached, deleting or unlinking still goes ahead."""
+    from . import apple
+
+    for row in conn.execute("SELECT subject, refresh_token FROM identities WHERE user_id = ? AND provider = 'apple'",
+                            (user_id,)).fetchall():
+        if not row["refresh_token"]:
+            log.warning("No Apple refresh token to revoke for %s (signed in before revoking was set up)",
+                        row["subject"])
+        elif not apple.revoking_configured():
+            log.warning("Can't revoke Apple sign-in for %s: APPLE_KEY_ID etc. aren't set", row["subject"])
+        else:
+            try:
+                apple.revoke(row["refresh_token"])
+            except Exception:
+                log.exception("Revoking Apple sign-in for %s failed", row["subject"])
+
+
 def delete_user(conn: Connection, user_id: str) -> None:
     """Erase a user and everything tied to them. Puzzle ratings they moved stay
     (those belong to the positions and say nothing about who played them)."""
     from . import clubs
 
+    revoke_apple(conn, user_id)
     clubs.forget_user(conn, user_id)
     conn.execute("DELETE FROM merge_requests WHERE keep_id = ? OR drop_id = ?", (user_id, user_id))
     conn.execute("DELETE FROM app_codes WHERE user_id = ?", (user_id,))

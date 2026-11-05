@@ -329,6 +329,9 @@ MIGRATIONS = {
         "selection TEXT",  # how the puzzle was picked: match / explore / replay
     ],
     "issues": ["clock_mode TEXT", "selection TEXT"],
+    # Apple only: the refresh token we revoke when the player deletes their
+    # account or unlinks Apple (see apple.py). Never sent to any client.
+    "identities": ["refresh_token TEXT"],
     "users": [
         "public_id TEXT",  # random id for public pages (never the private users.id)
         "leaderboard INTEGER NOT NULL DEFAULT 1",  # signed-in players can opt out

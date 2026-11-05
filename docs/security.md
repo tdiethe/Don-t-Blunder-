@@ -52,8 +52,8 @@ launch.
   repository's secrets to `DATABASE_URL`. The `GITHUB_DISPATCH_TOKEN` in Vercel
   should be a fine-grained token for this repository only, with only *Actions:
   read and write*.
-* **OAuth apps** (Google): keep their client secrets only in
-  Vercel's environment variables.
+* **OAuth apps and keys** (Google's client secret, the Sign in with Apple
+  `.p8` key): keep them only in Vercel's environment variables.
 
 ## Known limits
 

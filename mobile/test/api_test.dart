@@ -92,15 +92,16 @@ void main() {
       api = Api(base: 'https://x', client: server.client, store: MemoryTokenStore());
     });
 
-    test('sends the token, raw nonce and name; Apple saw the nonce hashed', () async {
+    test('sends the token, code, raw nonce and name; Apple saw the nonce hashed', () async {
       String? hashed;
       final r = await signInWithApple(api, sheet: (h) async {
         hashed = h;
-        return (identityToken: 'tok', name: 'Ann Lee');
+        return (identityToken: 'tok', code: 'c1', name: 'Ann Lee');
       });
       expect(r, isA<SignedIn>());
       expect(sent!['identity_token'], 'tok');
       expect(sent!['name'], 'Ann Lee');
+      expect(sent!['authorization_code'], 'c1');
       expect(hashed, sha256.convert(utf8.encode(sent!['nonce'] as String)).toString());
       expect(server.requests.last.headers['authorization'], 'Bearer apple-session');
     });
@@ -108,9 +109,10 @@ void main() {
     test('cancelled, merge offers, and no name', () async {
       expect(await signInWithApple(api, sheet: (_) async => null), isA<Cancelled>());
       expect(sent, isNull);
-      final r = await signInWithApple(api, sheet: (_) async => (identityToken: 'merge-me', name: null));
+      final r = await signInWithApple(api, sheet: (_) async => (identityToken: 'merge-me', code: null, name: null));
       expect(r, isA<MergeOffer>().having((m) => m.token, 'token', 'M1'));
       expect(sent!.containsKey('name'), isFalse);
+      expect(sent!.containsKey('authorization_code'), isFalse);
       expect(newNonce(), isNot(newNonce()));
     });
   });
