@@ -13,6 +13,16 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.17.0 · 2026-11-08 · Board size
+### New
+- **Resize the board:** drag its bottom-right corner, or set a size in
+  [Settings](/settings). Double-click the corner to go back to the default.
+  Thanks for the suggestion!
+
+### Changed
+- On a laptop, the board now fits the height of the screen by default, so you
+  can see the whole board and the clock without scrolling or zooming out.
+
 ## 0.16.2 · 2026-10-31
 ### Fixed
 - **En passant** was hard to spot, because you couldn't see the pawn's two-square

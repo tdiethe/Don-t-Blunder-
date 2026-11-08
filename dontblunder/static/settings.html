@@ -53,6 +53,15 @@
           <div id="board-choices" class="board-choices" role="radiogroup" aria-label="Board colours"></div>
         </div>
       </div>
+      <h3>Board size</h3>
+      <div class="board-size">
+        <label class="check"><input type="checkbox" id="size-auto"> <span>Fit the board to the screen</span></label>
+        <label class="size-slider">Size
+          <input type="range" id="board-size" min="240" max="1100" step="10" aria-describedby="board-size-value">
+          <span id="board-size-value" class="small"></span></label>
+      </div>
+      <p class="small">For the puzzle and Storm pages. You can also drag the board's bottom-right corner
+        (double-click it to fit the screen again).</p>
       <h3>Pieces</h3>
       <div id="piece-choices" class="piece-choices" role="radiogroup" aria-label="Piece set"></div>
       <p class="small">Saved on this device. Piece artwork by its creators, used under their licences
