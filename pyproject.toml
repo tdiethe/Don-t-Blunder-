@@ -1,6 +1,6 @@
 [project]
 name = "dontblunder"
-version = "0.16.2"
+version = "0.17.0"
 description = "Don't Blunder?? - a trainer built from real players' blunders, rated with TrueSkill"
 requires-python = ">=3.10"
 dependencies = [

@@ -34,6 +34,26 @@ function setupBoard() {
   });
 }
 
+function setupBoardSize() {
+  const auto = $("size-auto"), slider = $("board-size"), value = $("board-size-value");
+  const show = () => {
+    const px = chosenBoardSize();
+    auto.checked = !px;
+    slider.disabled = !px;
+    slider.value = px || 560;
+    value.textContent = px ? `${px} px` : "fits the screen";
+  };
+  auto.addEventListener("change", () => {
+    saveBoardSize(auto.checked ? null : Number(slider.value));
+    show();
+  });
+  slider.addEventListener("input", () => {
+    saveBoardSize(Number(slider.value));
+    value.textContent = `${slider.value} px`;
+  });
+  show();
+}
+
 function setupPieces() {
   const current = chosenPieceSet();
   const sample = ["wK", "wQ", "wN", "bK", "bQ", "bN"];
@@ -158,6 +178,7 @@ async function offerMerge(acct) {
 
 async function init() {
   setupBoard();
+  setupBoardSize();
   setupPieces();
   renderPreview();
   setupSound();

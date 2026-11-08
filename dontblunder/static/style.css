@@ -115,11 +115,25 @@ button:focus-visible, .btn:focus-visible, .linkish:focus-visible { outline: 3px 
 .numbers b { display: block; color: var(--fg); font: 600 1.8rem var(--font-data); }
 
 /* --- Puzzle page --- */
-.play { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+/* Board size: by default the board fits the screen's height (so a laptop shows the
+   whole board and the clock without scrolling); players can drag the board's
+   corner or use Settings for a fixed size (pieces.js sets --board-size and
+   --board-col). */
+:root { --board-size: max(280px, calc(100vh - 230px)); }
+@supports (height: 100svh) { :root { --board-size: max(280px, calc(100svh - 230px)); } }
+.play { display: grid; grid-template-columns: minmax(0, var(--board-col, 1.1fr)) minmax(0, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 860px) { .play { grid-template-columns: minmax(0, 1fr); } }
 
-.board-col { display: grid; gap: 10px; min-width: 0; }
+.board-col { display: grid; gap: 10px; min-width: 0; width: min(100%, var(--board-size)); justify-self: center; }
 .board-wrap { position: relative; }
+/* The corner grip that resizes the board (mouse and keyboard; hidden on touch screens). */
+.board-resize { position: absolute; right: -7px; bottom: -7px; z-index: 6; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 6px; background: var(--panel); color: var(--muted); cursor: nwse-resize; touch-action: none;
+  box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center;
+  opacity: .55; transition: opacity .15s; }
+.board-resize:hover, .board-resize:focus-visible, .board-resize.dragging { opacity: 1; color: var(--fg); }
+.board-resize svg { width: 12px; height: 12px; }
+@media (hover: none), (max-width: 860px) { .board-resize { display: none; } }
 .turn { display: flex; align-items: center; gap: 10px; font: 700 1.15rem var(--font-display); }
 .turn-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--fg); flex: none; }
 .turn-dot.w { background: #fff; }
@@ -594,6 +608,10 @@ a.supporter:hover { opacity: .8; }
 .board-choice .swatch i:nth-child(1), .board-choice .swatch i:nth-child(4) { background: var(--sw-l); }
 .board-choice .swatch i:nth-child(2), .board-choice .swatch i:nth-child(3) { background: var(--sw-d); }
 .board-choice .label { font-size: 0.85rem; font-weight: 600; }
+.board-size { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
+.size-slider { display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 0.95rem; }
+.size-slider input { width: min(260px, 50vw); accent-color: var(--accent); }
+.size-slider input:disabled { opacity: .45; }
 
 /* --- Badges --- */
 .badges { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }

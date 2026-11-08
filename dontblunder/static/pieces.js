@@ -73,6 +73,82 @@ window.applyBoardTheme = (key = chosenBoardTheme()) => {
 };
 applyBoardTheme();
 
+// Board size (px) on the puzzle and Storm pages: null = fit the screen's height
+// (the default, in style.css). A per-device preference, like the colours.
+const BOARD_SIZE_KEY = "dontblunder-board-size";
+window.BOARD_SIZE_MIN = 240;
+window.BOARD_SIZE_MAX = 1100;
+
+window.chosenBoardSize = () => {
+  let v = null;
+  try { v = parseInt(localStorage.getItem(BOARD_SIZE_KEY), 10); } catch (_) {}
+  return Number.isFinite(v) ? Math.min(BOARD_SIZE_MAX, Math.max(BOARD_SIZE_MIN, v)) : null;
+};
+
+window.applyBoardSize = (px = chosenBoardSize()) => {
+  const root = document.documentElement.style;
+  if (px) {
+    root.setProperty("--board-size", `${px}px`);
+    root.setProperty("--board-col", `min(${px}px, 66%)`);  // the side panel keeps a third
+  } else {
+    root.removeProperty("--board-size");
+    root.removeProperty("--board-col");
+  }
+};
+
+window.saveBoardSize = (px) => {
+  try {
+    if (px) localStorage.setItem(BOARD_SIZE_KEY, String(Math.round(px)));
+    else localStorage.removeItem(BOARD_SIZE_KEY);
+  } catch (_) {}
+  applyBoardSize(px || null);
+};
+applyBoardSize();
+
+// The grip in the board's corner: drag to resize, arrow keys to nudge, double-click
+// (or Home) to go back to fitting the screen.
+function wireBoardResize(grip) {
+  const col = grip.closest(".board-col");
+  if (!col) return;
+  const clamp = (v) => Math.min(BOARD_SIZE_MAX, Math.max(BOARD_SIZE_MIN, Math.round(v)));
+  const label = () => grip.setAttribute("aria-valuenow", String(Math.round(col.getBoundingClientRect().width)));
+  let start = null;
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    start = { x: e.clientX, y: e.clientY, w: col.getBoundingClientRect().width };
+    grip.classList.add("dragging");
+  });
+  grip.addEventListener("pointermove", (e) => {
+    if (!start) return;
+    applyBoardSize(clamp(start.w + Math.max(e.clientX - start.x, e.clientY - start.y)));
+  });
+  const end = () => {
+    if (!start) return;
+    start = null;
+    grip.classList.remove("dragging");
+    saveBoardSize(clamp(col.getBoundingClientRect().width));
+    label();
+  };
+  grip.addEventListener("pointerup", end);
+  grip.addEventListener("pointercancel", end);
+  grip.addEventListener("dblclick", () => { saveBoardSize(null); label(); });
+  grip.addEventListener("keydown", (e) => {
+    const w = col.getBoundingClientRect().width;
+    const step = e.shiftKey ? 60 : 20;
+    const to = { ArrowRight: w + step, ArrowDown: w + step, ArrowLeft: w - step, ArrowUp: w - step }[e.key];
+    if (e.key === "Home") saveBoardSize(null);
+    else if (to) saveBoardSize(clamp(to));
+    else return;
+    e.preventDefault();
+    label();
+  });
+  label();
+}
+document.addEventListener("DOMContentLoaded", () => {
+  for (const grip of document.querySelectorAll(".board-resize")) wireBoardResize(grip);
+});
+
 // The player's chosen set (a per-device preference, changed on /settings).
 window.chosenPieceSet = () => {
   let key = DEFAULT_PIECE_SET;
