@@ -13,6 +13,12 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.17.1 · 2026-11-27
+### Fixed
+- **Faster:** the next puzzle is picked much more quickly now that there are so
+  many puzzles to choose from, answering a puzzle makes fewer trips to the
+  database, and pages load their scripts, pieces and fonts from a nearby cache.
+
 ## 0.17.0 · 2026-11-08 · Board size
 ### New
 - **Resize the board:** drag its bottom-right corner, or set a size in
