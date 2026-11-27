@@ -31,8 +31,8 @@ works the queue. It uses the same `DATABASE_URL` repository secret as
 [mining](mine-puzzles.md). It runs:
 
 * **Straight away**, if the site can start it: see below. Recommended.
-* **Otherwise once a day**, as the first step of the daily *Mine lichess
-  puzzles* run.
+* **Otherwise once a day**, at 04:17 UTC (a minute or so when the queue is
+  empty). Any *Mine lichess puzzles* run also works the queue first.
 
 You can also run it by hand: *Actions → Import players' games → Run workflow*,
 or locally with `python -m dontblunder process-imports` against the production
@@ -57,8 +57,8 @@ queued for the daily run. The player just waits longer.
 ## Cost
 
 The repository is private, so each run uses GitHub Actions minutes: roughly 2–4
-minutes per import. Together with daily mining (~30 min/day ≈ 900 min/month),
-the free allowance of 2,000 min/month covers roughly 250+ imports a month.
+minutes per import, plus a minute or two a day for the daily check. The free
+allowance of 2,000 min/month covers several hundred imports a month.
 Making the repository public makes Actions minutes free.
 
 ## Removing imported puzzles
