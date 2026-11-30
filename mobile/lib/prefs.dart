@@ -37,5 +37,7 @@ const clockModes = {
   '10': '10 seconds',
   '15': '15 seconds',
   '30': '30 seconds',
+  '60': '60 seconds',
+  'untimed': 'Untimed (rated as 2 minutes)',
   'adaptive': 'Adaptive',
 };

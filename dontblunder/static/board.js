@@ -54,7 +54,8 @@ class Board {
   }
 
   // lastUci: the move that led here (the opponent's), highlighted as in a game.
-  set(fen, legal, lastUci = null) {
+  // check: the side to move is in check (its king is marked red).
+  set(fen, legal, lastUci = null, check = false) {
     const { pos, turn } = parseFen(fen);
     this.pos = pos;
     this.turn = turn;
@@ -62,6 +63,7 @@ class Board {
     this.legal = legal || [];
     this.selected = null;
     this.lastMove = lastUci ? [sqIndex(lastUci.slice(0, 2)), sqIndex(lastUci.slice(2, 4))] : null;
+    this.checkSq = check ? this.pos.findIndex((p) => p === (turn === "w" ? "K" : "k")) : -1;
     this.arrowList = [];
     this.render();
   }
@@ -102,6 +104,7 @@ class Board {
       const cls = ["sq", (f + r) % 2 === 0 ? "d" : "l"];
       if (this.selected === i) cls.push("sel");
       if (this.lastMove && (this.lastMove[0] === i || this.lastMove[1] === i)) cls.push("last");
+      if (i === this.checkSq) cls.push("check");
       if (dests.has(i)) cls.push("dest");
       if (dests.has(i) && this.pos[i]) cls.push("occ");
       div.className = cls.join(" ");

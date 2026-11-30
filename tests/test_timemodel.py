@@ -139,6 +139,9 @@ def test_clock_modes():
     g = timemodel.GAMMA_PRIOR
     assert timemodel.time_limit_for("10", u, p, g) == 10
     assert timemodel.time_limit_for("30", u, p, g) == 30
+    assert timemodel.time_limit_for("60", u, p, g) == 60
+    assert timemodel.time_limit_for("untimed", u, p, g) == timemodel.UNTIMED_SECONDS
+    assert not timemodel.learns_gamma("untimed") and timemodel.learns_gamma("varied") and timemodel.learns_gamma(None)
     assert timemodel.time_limit_for("adaptive", u, p, g) == timemodel.adaptive_time_limit(u, p, g)
     for mode in ("varied", "999", "nonsense"):
         assert timemodel.T_MIN <= timemodel.time_limit_for(mode, u, p, g) <= timemodel.T_MAX

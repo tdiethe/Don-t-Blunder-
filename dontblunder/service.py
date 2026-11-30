@@ -200,6 +200,16 @@ def _inv_cdf(p: float) -> float:
     return statistics.NormalDist().inv_cdf(p)
 
 
+def in_check(fen: str) -> bool:
+    """Whether the side to move starts in check (the board marks its king)."""
+    import chess
+
+    try:
+        return chess.Board(fen).is_check()
+    except ValueError:
+        return False
+
+
 def legal_moves(conn: Connection, position_id: int) -> list[str]:
     return [r["uci"] for r in conn.execute(
         "SELECT uci FROM position_moves WHERE position_id = ?", (position_id,)
@@ -329,7 +339,8 @@ def submit_attempt(
     limit = issue["time_limit"]
     elapsed = max(now - issue["issued_at"], 0.0)
     time_used = elapsed if client_time_used is None else min(max(client_time_used, 0.0), elapsed)
-    timed_out = move is None or time_used > limit or elapsed > limit + timemodel.GRACE_SECONDS
+    untimed = issue["clock_mode"] == timemodel.UNTIMED  # no clock: no timeout
+    timed_out = move is None or (not untimed and (time_used > limit or elapsed > limit + timemodel.GRACE_SECONDS))
 
     if move is not None:
         cls = classify(move["loss"], thresholds).value
@@ -355,6 +366,8 @@ def submit_attempt(
         user_after, puzzle_after, gamma_after = timemodel.rate_attempt(
             user_before, puzzle_before, gamma_before, x, outcome
         )
+        if not timemodel.learns_gamma(issue["clock_mode"]):
+            gamma_after = gamma_before
         passed = int(outcome is Outcome.PASS)
         conn.execute(
             "UPDATE users SET mu=?, sigma=?, attempts=attempts+1, passes=passes+? WHERE id=?",
@@ -364,10 +377,11 @@ def submit_attempt(
             "UPDATE positions SET mu=?, sigma=?, attempts=attempts+1, passes=passes+? WHERE id=?",
             (puzzle_after.mu, puzzle_after.sigma, passed, position_id),
         )
-        conn.execute(
-            "UPDATE model_params SET mu=?, sigma=?, n=n+1 WHERE name='gamma'",
-            (gamma_after.mu, gamma_after.sigma),
-        )
+        if timemodel.learns_gamma(issue["clock_mode"]):
+            conn.execute(
+                "UPDATE model_params SET mu=?, sigma=?, n=n+1 WHERE name='gamma'",
+                (gamma_after.mu, gamma_after.sigma),
+            )
         streak = update_streak(conn, user["id"], passed=bool(passed), now=now)
 
     conn.execute("UPDATE issues SET used = 1 WHERE id = ?", (issue_id,))
@@ -411,8 +425,8 @@ def rerate(conn: Connection) -> dict:
     """
     gamma_old = get_gamma(conn, lock=True)  # holds the gamma row: attempts wait for us
     rows = conn.execute(
-        """SELECT id, user_id, position_id, outcome, rated, time_limit, user_mu_before, user_sigma_before,
-                  pos_mu_before, pos_sigma_before
+        """SELECT id, user_id, position_id, outcome, rated, time_limit, clock_mode, user_mu_before,
+                  user_sigma_before, pos_mu_before, pos_sigma_before
            FROM attempts ORDER BY id""").fetchall()
     users: dict[str, Rating] = {}
     puzzles: dict[int, Rating] = {}
@@ -433,7 +447,10 @@ def rerate(conn: Connection) -> dict:
         elif r["time_limit"]:
             x = timemodel.time_weight(timemodel.scoring_time(Outcome(r["outcome"]), r["time_limit"], 0.0))
             u2, p2, g2 = timemodel.rate_attempt(u, p, g, x, Outcome(r["outcome"]))
-            timed += 1
+            if timemodel.learns_gamma(r["clock_mode"]):
+                timed += 1
+            else:
+                g2 = g
         else:  # from before the time model: plain TrueSkill, gamma untouched
             u2, p2, _ = timemodel.rate_attempt(u, p, g, 0.0, Outcome(r["outcome"]))
             g2 = g
