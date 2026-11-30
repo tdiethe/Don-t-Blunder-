@@ -65,6 +65,13 @@ def cross_site(request: Request) -> bool:
     return request.headers.get("sec-fetch-site") == "cross-site"
 
 
+# Static files (scripts, styles, fonts, piece images) are the same for everyone
+# until the next deploy: Vercel's CDN keeps them for a day (each deploy starts a
+# fresh cache) and browsers for five minutes, so a page view doesn't wake the
+# Python function a dozen times. The pages themselves stay uncached.
+STATIC_CACHE = "public, max-age=300, s-maxage=86400, stale-while-revalidate=604800"
+
+
 class SecurityMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if request.method in UNSAFE and cross_site(request):
@@ -72,6 +79,8 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
         for k, v in HEADERS.items():
             response.headers.setdefault(k, v)
+        if request.url.path.startswith("/static/") and response.status_code == 200:
+            response.headers.setdefault("Cache-Control", STATIC_CACHE)
         if request.headers.get("x-forwarded-proto", request.url.scheme) == "https":
             response.headers.setdefault("Strict-Transport-Security", HSTS)
         return response
