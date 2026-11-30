@@ -1,19 +1,24 @@
 # Mines real blunders from the lichess open database into the app's database,
-# a little every day, in the background. The app keeps working throughout and
-# serves new puzzles as soon as they're committed.
+# in the background. The app keeps working throughout and serves new puzzles as
+# soon as they're committed.
+#
+# Run by hand only (Actions → Mine lichess puzzles → Run workflow): the daily
+# schedule was switched off in November 2026, once the database held plenty of
+# puzzles. To switch it back on, restore the `schedule:` trigger below
+# (cron "17 4 * * *"). Players' imports and the puzzle-prior fit, which used to
+# ride on the daily run, have their own daily schedules (import-games.yml,
+# fit-priors.yml).
 #
 # Each run mines for a time budget, continuing the newest published month where
 # the previous run stopped (progress is checkpointed in the database). Needs a
 # repository secret DATABASE_URL: see docs/mine-puzzles.md.
 #
 # Cost: this repo is private, so Actions minutes count against the account's
-# allowance (2,000 min/month on the free plan). ~27 min/day ≈ 800 min/month.
-# A bulk run uses minutes × parallel.
+# allowance (2,000 min/month on the free plan): a run uses about its time budget
+# plus a few minutes of set-up; a bulk run uses minutes × parallel.
 name: Mine lichess puzzles
 
 on:
-  schedule:
-    - cron: "17 4 * * *"  # daily, 04:17 UTC
   workflow_dispatch:
     inputs:
       minutes:

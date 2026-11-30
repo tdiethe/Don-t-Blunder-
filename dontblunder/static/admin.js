@@ -347,7 +347,7 @@ function importCounts(c) {
     ${stat(n(c.games_queued), "games in backlog")}${stat(c.oldest_wait ? dur(c.oldest_wait) : "–", "oldest wait")}
     ${stat(dur(c.typical_seconds), "typical run")}${stat(n(c.done), "done")}${stat(n(c.failed), "failed")}</div>
     <p class="small">${c.worker_on_demand ? "Imports start the worker straight away (GITHUB_DISPATCH_TOKEN is set)."
-      : "No GITHUB_DISPATCH_TOKEN: imports wait for the daily mining run. See docs/import-games.md."}</p>`;
+      : "No GITHUB_DISPATCH_TOKEN: imports wait for the daily import run (04:17 UTC). See docs/import-games.md."}</p>`;
 }
 
 async function importsView(params) {
@@ -376,7 +376,7 @@ async function importsView(params) {
       ${d.mining.length ? `<div class="table-scroll"><table><tr><td>File</td><td class="num">Games read</td><td class="num">Puzzles</td><td>Status</td><td>Updated</td></tr>
         ${d.mining.map((m) => `<tr><td class="small mono">${esc(m.source_file.replace(/^.*\//, ""))}</td><td class="num">${n(m.games_seen)}</td>
           <td class="num">${n(m.puzzles_added)}</td><td>${m.finished ? "finished" : "in progress"}</td><td class="small">${esc(m.updated_at)}</td></tr>`).join("")}</table></div>`
-        : "<p>No mining runs yet. They're done by the daily “Mine lichess puzzles” GitHub Action.</p>"}
+        : "<p>No mining runs yet. Start one from the “Mine lichess puzzles” GitHub Action (Actions → Run workflow).</p>"}
     </section>`;
 }
 
