@@ -147,3 +147,31 @@ def test_calibration_page_is_admin_only(db_target, monkeypatch):
     r = boss.get("/api/admin/calibration?days=7").json()
     assert r["n"] == 0 and len(r["bins"]) == admin.CALIBRATION_BINS
     conn.close()
+
+
+def test_large_tables_use_the_banded_shortlist(conn, monkeypatch):
+    """With plenty of puzzles the shortlist comes from a band around the target
+    rating (no full sort), still skips seen puzzles, and still finds puzzles for
+    a player far from all of them."""
+    monkeypatch.setattr(service, "_ID_RANGE", {})
+    rng = random.Random(3)
+    ids = add_positions(conn, [(rng.uniform(15, 35), 2.0) for _ in range(600)])
+    me = player(conn, mu=25.0)
+    seen = set(ids[:300])
+    conn.executemany(
+        """INSERT INTO attempts (user_id, position_id, uci, loss, outcome, rated, user_mu_before, user_sigma_before,
+               user_mu_after, user_sigma_after) VALUES (?,?,?,?,?,1,25,3,25,3)""",
+        [(me["id"], pid, "a2a3", 0.0, "pass") for pid in seen])
+    conn.commit()
+    calls = []
+    real = service._shortlist
+    monkeypatch.setattr(service, "_shortlist", lambda *a: calls.append(1) or real(*a))
+    picks = [service.pick_puzzle(conn, me, rng, explore=0) for _ in range(40)]
+    assert len(calls) == 40 and all(p["id"] not in seen for p in picks)
+    rows = real(conn, me, 24.0, rng)
+    assert len(rows) >= service.CANDIDATE_POOL // 2
+    assert all(abs(r["mu"] - 24.0) <= service.SHORTLIST_BANDS[-1] for r in rows)
+    # Far above every puzzle: the nearest ones, by the rating index.
+    far = real(conn, player(conn, mu=80.0), 78.0, rng)
+    assert len(far) == service.CANDIDATE_POOL
+    assert min(r["mu"] for r in far) > sorted(r["mu"] for r in conn.execute("SELECT mu FROM positions"))[-121] - 1e-9

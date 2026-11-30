@@ -564,15 +564,21 @@ def create_app(target: str | os.PathLike | None = None,
         resp.delete_cookie(LEGACY_COOKIE)
         return resp
 
+    # Site-wide numbers for page footers, the same for everyone: Vercel's CDN may
+    # serve them for a few minutes, so a page view doesn't count every puzzle.
+    SHARED_CACHE = "public, max-age=60, s-maxage=300, stale-while-revalidate=3600"
+
     @app.get("/api/stats")
-    def stats(conn=Depends(get_conn)):
+    def stats(response: Response, conn=Depends(get_conn)):
+        response.headers["Cache-Control"] = SHARED_CACHE
         n = conn.execute(
             "SELECT COUNT(*) AS positions, COALESCE(SUM(attempts), 0) AS attempts FROM positions"
         ).fetchone()
         return {"positions": n["positions"], "attempts": n["attempts"]}
 
     @app.get("/api/model")
-    def model(conn=Depends(get_conn)):
+    def model(response: Response, conn=Depends(get_conn)):
+        response.headers["Cache-Control"] = SHARED_CACHE
         g = service.get_gamma(conn)
         n = conn.execute("SELECT n FROM model_params WHERE name='gamma'").fetchone()["n"]
         return {"gamma": {"mu": g.mu, "sigma": g.sigma, "n": n,
@@ -1023,7 +1029,8 @@ def create_app(target: str | os.PathLike | None = None,
     @app.post("/api/puzzle/{position_id}/attempt")
     def attempt(position_id: int, body: AttemptIn, user=Depends(current_user),
                 conn=Depends(get_conn)):
-        had = badges.earned_ids(conn, user)
+        cache: dict = {}  # badge inputs an attempt can't change, fetched once
+        had = badges.earned_ids(conn, user, cache)
         try:
             res = service.submit_attempt(conn, user, position_id, body.uci, body.ticket,
                                          body.time_used)
@@ -1045,7 +1052,7 @@ def create_app(target: str | os.PathLike | None = None,
             "rated": res.rated,
             "streak": res.streak,
             # Badges this attempt earned (the result panel announces them).
-            "new_badges": [b for b in badges.badges(conn, accounts.get_user(conn, user["id"]))["earned"]
+            "new_badges": [b for b in badges.badges(conn, accounts.get_user(conn, user["id"]), cache=cache)["earned"]
                            if b["id"] not in had] if res.rated else [],
             "time": {"limit": res.time_limit, "used": round(res.time_used, 2),
                      "timed_out": res.timed_out, "scored_at": res.scored_at,

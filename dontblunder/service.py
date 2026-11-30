@@ -23,6 +23,11 @@ FIT_WIDTH = 0.12  # how sharply "match" picks prefer a predicted pass chance nea
 EXPLORE = 0.2  # share of picks made for information
 EXPLORE_RANGE = (0.35, 0.85)  # ...among puzzles with a predicted pass chance in this range
 CANDIDATE_POOL = 120
+# The shortlist comes from a random stretch of the table within this many μ of
+# the target puzzle rating (widening if that finds too few), so it can use the
+# indexes instead of sorting every puzzle (see _shortlist).
+SHORTLIST_BANDS = (2.0, 5.0, 12.0)
+_ID_RANGE: dict = {}  # cached (min id, max id) of positions, refreshed every few minutes
 
 
 @dataclass
@@ -127,7 +132,7 @@ def last_move(pos: dict) -> dict | None:
 
 def pick_puzzle(
     conn: Connection, user: dict, rng: random.Random | None = None, mine: bool = False,
-    clock_for=None, explore: float = EXPLORE,
+    clock_for=None, explore: float = EXPLORE, gamma: Rating | None = None,
 ) -> dict | None:
     """Choose an unseen position for ``user``.
 
@@ -144,7 +149,7 @@ def pick_puzzle(
     ``mine``: only positions from the user's own imported games."""
     rng = rng or random.Random()
     clock_for = clock_for or (lambda pos: timemodel.T_REF)
-    me, gamma = Rating(user["mu"], user["sigma"]), get_gamma(conn)
+    me, gamma = Rating(user["mu"], user["sigma"]), gamma or get_gamma(conn)
     # Shortlist around the puzzle rating that gives TARGET_PASS at the reference
     # clock for a typical puzzle uncertainty; the exact scoring happens below.
     typical = Rating(trueskill.MU, trueskill.SIGMA / 2)
@@ -153,14 +158,18 @@ def pick_puzzle(
     only_mine = ("AND p.id IN (SELECT position_id FROM user_positions WHERE user_id = ?)"
                  if mine else "")
     extra = (user["id"],) if mine else ()
-    # Unseen: neither attempted nor shown in a storm run (where the answer flashed by).
-    rows = conn.execute(
-        f"""SELECT * FROM positions p
-            WHERE disabled = 0 AND id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?)
-              AND id NOT IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
-            ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
-        (user["id"], user["id"], *extra, centre, CANDIDATE_POOL),
-    ).fetchall()
+    rows = None if mine else _shortlist(conn, user, centre, rng)
+    if rows is None:
+        # Unseen: neither attempted nor shown in a storm run (where the answer flashed by).
+        # The nearest by rating: exact, but it sorts every puzzle, so it's the
+        # fallback for small or sparse cases (and "your games", a short list anyway).
+        rows = conn.execute(
+            f"""SELECT * FROM positions p
+                WHERE disabled = 0 AND id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?)
+                  AND id NOT IN (SELECT position_id FROM storm_moves WHERE user_id = ?) {only_mine}
+                ORDER BY ABS(mu - ?), RANDOM() LIMIT ?""",
+            (user["id"], user["id"], *extra, centre, CANDIDATE_POOL),
+        ).fetchall()
     if not rows:
         # Everything seen: replay (unrated) the least recently attempted, else one
         # only seen in a storm.
@@ -196,6 +205,45 @@ def pick_puzzle(
     return pos
 
 
+def _id_range(conn: Connection, now: float | None = None) -> tuple[int, int] | None:
+    now = now or time.time()
+    if not _ID_RANGE or now - _ID_RANGE["at"] > 300:
+        row = conn.execute("SELECT MIN(id) AS lo, MAX(id) AS hi FROM positions").fetchone()
+        _ID_RANGE.update(at=now, lo=row["lo"], hi=row["hi"])
+    return None if _ID_RANGE["lo"] is None else (_ID_RANGE["lo"], _ID_RANGE["hi"])
+
+
+def _shortlist(conn: Connection, user: dict, centre: float, rng: random.Random) -> list[dict] | None:
+    """Up to CANDIDATE_POOL unseen puzzles rated near ``centre``, cheaply: from a
+    random point in the table (by id, which has no bearing on difficulty), the
+    next puzzles within a band around ``centre``, using the primary key (or the
+    rating index when the band is narrow) rather than sorting every puzzle. The
+    band widens until there are enough; past the widest, the nearest puzzles
+    by the rating index. None if every puzzle has been seen."""
+    ids = _id_range(conn)
+    if ids is None:
+        return None
+    seen = ("id NOT IN (SELECT position_id FROM attempts WHERE user_id = ?) "
+            "AND id NOT IN (SELECT position_id FROM storm_moves WHERE user_id = ?)")
+    for width in SHORTLIST_BANDS:
+        start = rng.randint(*ids)
+        base = (f"SELECT * FROM positions WHERE disabled = 0 AND mu BETWEEN ? AND ? AND {seen} "
+                "AND id {op} ? ORDER BY id LIMIT ?")
+        args = (centre - width, centre + width, user["id"], user["id"])
+        rows = conn.execute(base.format(op=">="), (*args, start, CANDIDATE_POOL)).fetchall()
+        if len(rows) < CANDIDATE_POOL:  # wrap around to the start of the table
+            rows += conn.execute(base.format(op="<"), (*args, start, CANDIDATE_POOL - len(rows))).fetchall()
+        if len(rows) >= CANDIDATE_POOL // 2:
+            return rows
+    # Few puzzles anywhere near (a player far above or below them): the nearest
+    # ones on either side, walking the rating index outwards.
+    near = f"SELECT * FROM positions WHERE disabled = 0 AND {seen} AND mu {{op}} ? ORDER BY mu {{order}} LIMIT ?"
+    rows = (conn.execute(near.format(op=">=", order="ASC"), (user["id"], user["id"], centre, CANDIDATE_POOL)).fetchall()
+            + conn.execute(near.format(op="<", order="DESC"), (user["id"], user["id"], centre, CANDIDATE_POOL)).fetchall())
+    rows.sort(key=lambda r: abs(r["mu"] - centre))
+    return rows[:CANDIDATE_POOL] or None
+
+
 def _inv_cdf(p: float) -> float:
     return statistics.NormalDist().inv_cdf(p)
 
@@ -226,15 +274,17 @@ def move_table(conn: Connection, position_id: int) -> list[dict]:
 def get_gamma(conn: Connection, lock: bool = False) -> Rating:
     """The time coefficient's current belief. ``lock`` holds its row until commit
     (Postgres), so concurrent attempts don't overwrite each other's update."""
-    g = timemodel.GAMMA_PRIOR
-    conn.execute(
-        "INSERT INTO model_params (name, mu, sigma) VALUES ('gamma', ?, ?) ON CONFLICT (name) DO NOTHING",
-        (g.mu, g.sigma),
-    )
     sql = "SELECT mu, sigma FROM model_params WHERE name = 'gamma'"
     if lock and conn.dialect == "postgres":
         sql += " FOR UPDATE"
     row = conn.execute(sql).fetchone()
+    if row is None:  # only ever once: no write on every read
+        g = timemodel.GAMMA_PRIOR
+        conn.execute(
+            "INSERT INTO model_params (name, mu, sigma) VALUES ('gamma', ?, ?) ON CONFLICT (name) DO NOTHING",
+            (g.mu, g.sigma),
+        )
+        row = conn.execute(sql).fetchone()
     return Rating(row["mu"], row["sigma"])
 
 
@@ -263,7 +313,7 @@ def issue_puzzle(
 
         def clock_for(pos):
             return seconds
-    pos = pick_puzzle(conn, user, rng, mine=mine, clock_for=clock_for)
+    pos = pick_puzzle(conn, user, rng, mine=mine, clock_for=clock_for, gamma=gamma)
     if pos is None:
         return None
     limit = clock_for(pos)

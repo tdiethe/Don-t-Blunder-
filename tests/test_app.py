@@ -311,3 +311,13 @@ def test_puzzles_say_when_the_king_starts_in_check(client):
     assert service.in_check("4k3/8/8/8/8/8/4R3/4K3 b - - 0 1")
     assert not service.in_check("4k3/8/8/8/8/8/3R4/4K3 b - - 0 1")
     assert not service.in_check("not a fen")
+
+
+def test_static_files_and_footer_numbers_are_cacheable(client):
+    r = client.get("/static/app.js")
+    assert r.status_code == 200 and "s-maxage" in r.headers["cache-control"]
+    assert "s-maxage" in client.get("/api/stats").headers["cache-control"]
+    assert "s-maxage" in client.get("/api/model").headers["cache-control"]
+    # Pages and personal data aren't.
+    assert "s-maxage" not in client.get("/api/me").headers.get("cache-control", "")
+    assert "s-maxage" not in client.get("/play").headers.get("cache-control", "")
