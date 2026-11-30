@@ -49,6 +49,15 @@ class Board {
     this.svg.setAttribute("viewBox", "0 0 8 8");
     el.appendChild(this.svg);
     el.addEventListener("pointerdown", (e) => this._down(e));
+    // Right-click cancels a piece you've picked up (as on lichess), so the
+    // browser's menu stays out of the way on the board.
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+    // Mid-drag, the browser reports a right-click as part of the same pointer
+    // (no new pointerdown), but it still sends a mousedown for it.
+    window.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 && this.drag) { e.preventDefault(); this.cancel(); }
+    });
+    window.addEventListener("contextmenu", (e) => { if (this.drag) e.preventDefault(); });
     window.addEventListener("pointermove", (e) => this._dragMove(e));
     window.addEventListener("pointerup", (e) => this._up(e));
   }
@@ -176,6 +185,12 @@ class Board {
 
   _down(e) {
     if (!this.interactive) return;
+    if (e.button !== 0) {  // right (or middle) button: put the piece back
+      e.preventDefault();
+      this.cancel();
+      return;
+    }
+    if (this.drag) this._dropGhost();  // a second touch mid-drag: start again cleanly
     const i = this._sqFromEvent(e);
     if (i === null) return;
     if (this.selected !== null && this._tryMove(this.selected, i)) return;
@@ -210,11 +225,22 @@ class Board {
     this.drag.ghost.style.top = e.clientY + "px";
   }
 
-  _up(e) {
-    if (!this.drag) return;
-    const { from, ghost } = this.drag;
-    ghost.remove();
+  _dropGhost() {
+    this.drag.ghost.remove();
     this.drag = null;
+  }
+
+  // Drop whatever is picked up (dragged or selected) without moving it.
+  cancel() {
+    if (this.drag) this._dropGhost();
+    this.selected = null;
+    this.render();
+  }
+
+  _up(e) {
+    if (!this.drag || e.button !== 0) return;
+    const { from } = this.drag;
+    this._dropGhost();
     const to = this._sqFromEvent(e);
     if (to !== null && to !== from && this._tryMove(from, to)) return;
     this.render(); // keep selection for click-click moving
