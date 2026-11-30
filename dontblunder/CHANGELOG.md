@@ -13,6 +13,11 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.18.1 · 2026-11-30
+### Fixed
+- **Right-click puts a piece back** if you've picked it up and changed your
+  mind, as on lichess. Before, it picked up a second piece. Thanks for the report!
+
 ## 0.18.0 · 2026-11-30 · More time
 ### New
 - **Untimed puzzles**, for players used to longer games: choose "Untimed" in
