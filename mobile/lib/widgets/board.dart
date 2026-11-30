@@ -20,6 +20,9 @@ class Board extends StatefulWidget {
   final bool interactive;
   final bool flipped;
   final String? lastMove;
+
+  /// The side to move is in check: its king's square is marked red.
+  final bool check;
   final List<Arrow> arrows;
   final PieceSet pieces;
   final BoardTheme theme;
@@ -34,6 +37,7 @@ class Board extends StatefulWidget {
     this.interactive = false,
     this.flipped = false,
     this.lastMove,
+    this.check = false,
     this.arrows = const [],
     this.onMove,
   });
@@ -139,13 +143,20 @@ class _BoardState extends State<Board> {
           if (sq == selected) color = Color.alphaBlend(const Color(0x8814A3C7), color);
           final o = topLeft(sq);
           final piece = widget.position.board[sq];
+          final inCheck = widget.check && piece == (widget.position.whiteToMove ? 'K' : 'k');
           children.add(Positioned(
             left: o.dx,
             top: o.dy,
             width: s,
             height: s,
             child: Container(
-              color: color,
+              decoration: BoxDecoration(
+                color: color,
+                gradient: inCheck
+                    ? const RadialGradient(colors: [Color(0xFFFF0000), Color(0xFFE70000), Color(0x00A90000)],
+                        stops: [0, .25, .89])
+                    : null,
+              ),
               child: Stack(fit: StackFit.expand, children: [
                 if (piece != null)
                   SvgPicture.asset(widget.pieces.asset(pieceCode(piece)), key: ValueKey('$sq$piece')),

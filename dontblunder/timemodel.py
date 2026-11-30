@@ -54,9 +54,20 @@ def sample_time_limit(rng: random.Random | None = None) -> int:
 
 # Clock modes for rated play. Ratings stay comparable across them because they're
 # all defined at T_REF; only "varied" (and, across players, the others) teach gamma.
-FIXED_CLOCKS = (10, 15, 30)
+FIXED_CLOCKS = (10, 15, 30, 60)
 ADAPTIVE_TARGET = 0.6  # predicted pass chance the adaptive clock aims for
-CLOCK_MODES = ("varied", "adaptive") + tuple(str(t) for t in FIXED_CLOCKS)
+# "untimed": no clock at all, for players used to long games. It's rated as if
+# the player had UNTIMED_SECONDS, so a pass counts for less than with a clock
+# (the time model credits the extra thinking time) and a fail costs more. It
+# doesn't teach gamma: the time actually used isn't the time it's rated at.
+UNTIMED = "untimed"
+UNTIMED_SECONDS = 120
+CLOCK_MODES = ("varied", "adaptive") + tuple(str(t) for t in FIXED_CLOCKS) + (UNTIMED,)
+
+
+def learns_gamma(mode: str | None) -> bool:
+    """Whether attempts with this clock teach gamma (the value of thinking time)."""
+    return mode != UNTIMED
 
 
 def adaptive_time_limit(user: Rating, puzzle: Rating, gamma: Rating,
@@ -85,6 +96,8 @@ def time_limit_for(mode: str, user: Rating, puzzle: Rating, gamma: Rating,
                    rng: random.Random | None = None) -> int:
     if mode == "adaptive":
         return adaptive_time_limit(user, puzzle, gamma)
+    if mode == UNTIMED:
+        return UNTIMED_SECONDS
     if mode in CLOCK_MODES and mode != "varied":
         return int(mode)
     return sample_time_limit(rng)

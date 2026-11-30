@@ -161,9 +161,13 @@
     the puzzle, so it can't be tangled up with the result. If you like being rewarded for speed,
     that's what <a href="/storm">Puzzle Storm</a> is for.</p>
   <p>By default each rated puzzle gets a different clock, between 5 and 45 seconds. That variety
-    is what lets the system learn γ. You can also pick a fixed clock (10, 15 or 30 seconds) or an
+    is what lets the system learn γ. You can also pick a fixed clock (10, 15, 30 or 60 seconds) or an
     adaptive one. Your rating means the same whichever you choose, because it's always measured at
     15 seconds. Puzzles you've seen before, and puzzles you pause, aren't rated.</p>
+  <p>If you're used to long games, where you'd spend a minute on a move, choose <b>Untimed</b>:
+    there's no clock at all. It's rated as if you'd had 2 minutes, so a pass moves your rating less
+    than a quick one (the model credits the extra time) and a miss costs a little more. Untimed
+    puzzles don't teach γ, since the time you actually took isn't the time they're rated at.</p>
 
   <h2 id="matchmaking">Picking your next puzzle</h2>
   <p>Because the model knows your rating, the puzzle's rating and the clock, it can predict your

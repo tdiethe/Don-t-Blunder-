@@ -61,10 +61,11 @@ function setupPool() {
   };
 }
 
-function showTurn(fen) {
+function showTurn(fen, check = false) {
   const white = fen.split(" ")[1] === "w";
   $("turn-dot").className = `turn-dot ${white ? "w" : "b"}`;
-  $("turn-text").innerHTML = `${white ? "White" : "Black"} to move <small>· you're at the bottom</small>`;
+  $("turn-text").innerHTML = `${white ? "White" : "Black"} to move` +
+    (check ? ` <span class="check-note">· in check</span>` : "") + ` <small>· you're at the bottom</small>`;
   $("turn").hidden = false;
 }
 
@@ -123,12 +124,12 @@ async function loadNext(next = null) {
     $("prompt").innerHTML = `<h2>Can't load a puzzle</h2><p>${esc(err.message)}</p>`;
     return;
   }
-  board.set(puzzle.fen, puzzle.legal, puzzle.last_move && puzzle.last_move.uci);
+  board.set(puzzle.fen, puzzle.legal, puzzle.last_move && puzzle.last_move.uci, puzzle.check);
   Sounds.play("position");
   board.setInteractive(true);
-  showTurn(puzzle.fen);
+  showTurn(puzzle.fen, puzzle.check);
   showMe(puzzle.me);
-  startClock(puzzle.time_limit);
+  startClock(puzzle.time_limit, puzzle.clock === "untimed");
   $("pause").hidden = false;
   const side = puzzle.fen.split(" ")[1] === "w" ? "White" : "Black";
   const solved = puzzle.attempts ? ` · ${Math.round((100 * puzzle.passes) / puzzle.attempts)}% of ${puzzle.attempts} got it` : "";
@@ -137,7 +138,7 @@ async function loadNext(next = null) {
     ? `<p class="small last-move">${side === "White" ? "Black" : "White"} just played ` +
       `<b>${side === "White" ? "…" : ""}${esc(lm.san)}</b> (highlighted).</p>` : "";
   $("prompt").innerHTML =
-    `<h2>${side} to play</h2>${lastLine}` +
+    `<h2>${side} to play${puzzle.check ? ": you're in check" : ""}</h2>${lastLine}` +
     `<p>${puzzle.your_blunder ? "<b>From your game:</b> you blundered here. Find a move that doesn't."
       : puzzle.from_your_games ? "<b>From your game:</b> your opponent blundered here. Find a move that doesn't."
       : "In a real game, the player here blundered. Find a move that doesn't."}</p>` +
@@ -193,10 +194,22 @@ function pause() {
   $("resume").focus();
 }
 
-function startClock(limit) {
+// untimed: no countdown and no timeout; the clock counts up instead.
+function startClock(limit, untimed = false) {
   stopClock();
   clock = { start: performance.now(), limit };
   $("clock").hidden = false;
+  if (untimed) {
+    $("clock-bar").style.width = "100%";
+    $("clock-bar").className = "untimed";
+    const up = () => {
+      const s = Math.floor((performance.now() - clock.start) / 1000);
+      $("clock-text").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    };
+    up();
+    clock.timer = setInterval(up, 500);
+    return;
+  }
   const tick = () => {
     const left = Math.max(0, limit - (performance.now() - clock.start) / 1000);
     $("clock-bar").style.width = `${(100 * left) / limit}%`;
@@ -241,6 +254,7 @@ async function submit(uci) {
     return;
   }
   const mine = r.moves.find((m) => m.uci === uci);
+  const untimed = puzzle.clock === "untimed";
   const best = r.moves[0];
   const g = r.game;
   const arrows = [{ uci: g.blunder_uci, color: "#d32f2f" }];
@@ -272,7 +286,7 @@ async function submit(uci) {
     `<h2>${title}</h2><p>${sub}</p>${streakLine}${badgeLine}` +
     (mine
       ? `<p>You played <b>${mine.san}</b> (${fmtEval(mine)}, −${mine.loss.toFixed(1)}% win chance)` +
-        ` in ${r.time.used.toFixed(1)}s of ${r.time.limit}s.`
+        ` in ${r.time.used.toFixed(1)}s${untimed ? "" : ` of ${r.time.limit}s`}.`
       : `<p>No move in ${r.time.limit}s.`) +
     (best.uci !== uci ? ` Best was <b>${best.san}</b> (${fmtEval(best)}).` : "") + `</p>` +
     `<p>In the game, ${who} played <b>${g.blunder_san}??</b>, ` +
@@ -280,9 +294,13 @@ async function submit(uci) {
     (r.rated
       ? `<p>Your rating ${ratingText(r.user.after)} ${delta(r.user.before, r.user.after)} · ` +
         `puzzle ${ratingText(r.puzzle.after)} ${delta(r.puzzle.before, r.puzzle.after)}</p>` +
-        `<p class="small">Predicted pass chance with ${r.time.limit}s: ` +
-        `${Math.round(100 * r.time.expected_pass)}%. Rated at the ${r.time.limit}s you were given: ` +
-        `a shorter clock counts for more (<a href="/about#clock">why</a>).</p>`
+        (untimed
+          ? `<p class="small">Untimed puzzles are rated as if you had ${r.time.limit / 60} minutes ` +
+            `(predicted pass chance ${Math.round(100 * r.time.expected_pass)}%), so a pass counts for ` +
+            `less than with a clock (<a href="/about#clock">why</a>).</p>`
+          : `<p class="small">Predicted pass chance with ${r.time.limit}s: ` +
+            `${Math.round(100 * r.time.expected_pass)}%. Rated at the ${r.time.limit}s you were given: ` +
+            `a shorter clock counts for more (<a href="/about#clock">why</a>).</p>`)
       : `<p>Already attempted: not rated.</p>`) +
     Share.html({ text: shareText, collapsed: true }) +
     `<p class="small report"><a href="/feedback?puzzle=${puzzle.id}">Problem with this puzzle? Tell us</a></p>`;

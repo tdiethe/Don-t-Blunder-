@@ -13,6 +13,15 @@ To release: add a section at the top (`## X.Y.Z · YYYY-MM-DD · Title`, then
 `### New`, `### Changed` or `### Fixed` lists, written for players) and set the
 same version in pyproject.toml. A test checks they match.
 
+## 0.18.0 · 2026-11-30 · More time
+### New
+- **Untimed puzzles**, for players used to longer games: choose "Untimed" in
+  the clock menu. There's no clock; it's rated as if you'd had 2 minutes, so a
+  pass counts for a bit less. [How it works](/about#clock).
+- A **60-second** clock.
+- When you start **in check**, your king is marked red and the puzzle says so.
+  Thanks for the suggestions!
+
 ## 0.17.1 · 2026-11-27
 ### Fixed
 - **Faster:** the next puzzle is picked much more quickly now that there are so

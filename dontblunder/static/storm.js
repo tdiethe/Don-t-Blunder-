@@ -49,10 +49,11 @@ function fmt(sec) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-function showTurn(fen) {
+function showTurn(fen, check = false) {
   const white = fen.split(" ")[1] === "w";
   $("turn-dot").className = `turn-dot ${white ? "w" : "b"}`;
-  $("turn-text").innerHTML = `${white ? "White" : "Black"} to move`;
+  $("turn-text").innerHTML = `${white ? "White" : "Black"} to move` +
+    (check ? ` <span class="check-note">· in check</span>` : "");
   $("turn").hidden = false;
 }
 
@@ -98,9 +99,9 @@ function renderStats() {
 function setPuzzle(p) {
   puzzle = p;
   board.arrows([]);
-  board.set(p.fen, p.legal, p.last_move && p.last_move.uci);
+  board.set(p.fen, p.legal, p.last_move && p.last_move.uci, p.check);
   board.setInteractive(true);
-  showTurn(p.fen);
+  showTurn(p.fen, p.check);
 }
 
 async function start() {
@@ -143,7 +144,7 @@ async function move(uci) {
     // Time's up by the server's clock (or the run already ended): show the result.
     if (err.status === 409 && /time|ended/.test(err.message)) return finish();
     $("flash").textContent = err.message;
-    board.set(puzzle.fen, puzzle.legal, puzzle.last_move && puzzle.last_move.uci);
+    board.set(puzzle.fen, puzzle.legal, puzzle.last_move && puzzle.last_move.uci, puzzle.check);
     board.setInteractive(true);
     return;
   }

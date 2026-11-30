@@ -102,7 +102,7 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
         position = Position.fromFen(p['fen'] as String);
         phase = _Phase.playing;
       });
-      _startClock((p['time_limit'] as num).toDouble());
+      _startClock((p['time_limit'] as num).toDouble(), untimed: p['clock'] == 'untimed');
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {
@@ -113,12 +113,17 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _startClock(double limit) {
+  /// ``untimed``: no countdown and no timeout; ``left`` counts up instead.
+  void _startClock(double limit, {bool untimed = false}) {
     _timer?.cancel();
     _clock = Stopwatch()..start();
-    left = limit;
+    left = untimed ? 0 : limit;
     _timer = Timer.periodic(const Duration(milliseconds: 100), (t) {
       if (!mounted) return t.cancel();
+      if (untimed) {
+        setState(() => left = _clock!.elapsedMilliseconds / 1000);
+        return;
+      }
       final remaining = limit - _clock!.elapsedMilliseconds / 1000;
       setState(() => left = remaining.clamp(0, limit));
       if (remaining <= 0) _submit(null);
@@ -214,6 +219,7 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
                   interactive: phase == _Phase.playing,
                   flipped: showBoard && p['fen'].toString().split(' ')[1] == 'b',
                   lastMove: r == null ? lastMove : played,
+                  check: r == null && showBoard && p['check'] == true,
                   arrows: arrows,
                   pieces: prefs.pieces,
                   theme: prefs.board,
@@ -272,6 +278,8 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${white ? 'White' : 'Black'} to move: find a move that doesn\'t lose.',
               style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          if (p['check'] == true)
+            Text("You're in check.", style: t.bodyMedium?.copyWith(color: const Color(0xFFD32F2F), fontWeight: FontWeight.w700)),
           if (last != null)
             Text('${white ? 'Black' : 'White'} just played ${white ? '…' : ''}${last['san']}.', style: t.bodyMedium),
           if (mine) Text('From your game: you blundered here.', style: t.bodyMedium),
@@ -281,6 +289,14 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
   }
 
   Widget _clockBar(BuildContext context) {
+    if (puzzle!['clock'] == 'untimed') {
+      final s = left.floor();
+      return Row(children: [
+        const Expanded(child: Text('Untimed: take your time')),
+        Text('${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}',
+            style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
+      ]);
+    }
     final limit = (puzzle!['time_limit'] as num).toDouble();
     final low = left < (limit / 3 < 5 ? limit / 3 : 5);
     return Row(children: [
@@ -353,7 +369,7 @@ class _PlayScreenState extends State<PlayScreen> with WidgetsBindingObserver {
             const SizedBox(height: 8),
             Text(mine != null
                 ? 'You played ${mine['san']} (${fmtEval(mine)}, −${(mine['loss'] as num).toStringAsFixed(1)}% win chance) '
-                    'in ${(time['used'] as num).toStringAsFixed(1)}s of ${time['limit']}s.'
+                    'in ${(time['used'] as num).toStringAsFixed(1)}s${puzzle?['clock'] == 'untimed' ? '' : ' of ${time['limit']}s'}.'
                     '${best['uci'] != played ? ' Best was ${best['san']} (${fmtEval(best)}).' : ''}'
                 : 'No move in ${time['limit']}s. Best was ${best['san']} (${fmtEval(best)}).'),
             const SizedBox(height: 6),

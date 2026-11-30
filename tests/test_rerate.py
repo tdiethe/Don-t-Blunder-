@@ -105,3 +105,18 @@ def test_admin_rerate_and_attempt_pages(played):
     assert [a["id"] for a in page2["rows"]] == [a["id"] for a in page1["rows"][10:]]
     assert ann.get(f"/api/admin/users/{pid}/attempts").status_code == 404
     assert boss.get("/api/admin/users/nobody/attempts").status_code == 404
+
+
+def test_rerate_reproduces_untimed_play(played):
+    """Untimed attempts are rated at UNTIMED_SECONDS and never move gamma, live or replayed."""
+    conn, clients = played
+    g = service.get_gamma(conn)
+    conn.commit()  # end the read, so the app can write (SQLite)
+    for c in clients:
+        p = c.get("/api/puzzle/next?clock=untimed").json()
+        c.post(f"/api/puzzle/{p['id']}/attempt", json={"ticket": p["ticket"], "uci": "a2a3", "time_used": 90.0})
+    assert (service.get_gamma(conn).mu, service.get_gamma(conn).sigma) == (g.mu, g.sigma)
+    live = ratings(conn)
+    summary = service.rerate(conn)
+    assert summary["attempts"] == 39 and summary["timed"] == 36
+    assert_same(ratings(conn), live)

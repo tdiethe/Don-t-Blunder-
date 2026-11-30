@@ -5,7 +5,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from dontblunder import db, timemodel
+from dontblunder import db, service, timemodel
 from dontblunder.app import create_app
 
 FEN = "rnbqkbnr/pppp1ppp/8/4p3/8/5P2/PPPPP1PP/RNBQKBNR w KQkq - 0 2"
@@ -290,6 +290,27 @@ def test_about_page(client):
     html = client.get("/about").text
     assert "How it works" in html and "rating − 3σ" in html and "about.js" in html
     assert 'href="/about"' in client.get("/").text
+
+
+def test_untimed_clock_never_times_out_and_leaves_gamma_alone(client, monkeypatch):
+    p = client.get("/api/puzzle/next?clock=untimed").json()
+    assert p["clock"] == "untimed" and p["time_limit"] == timemodel.UNTIMED_SECONDS
+    gamma = client.get("/api/model").json()["gamma"]
+    real = time.time
+    monkeypatch.setattr(time, "time", lambda: real() + 600)  # ten minutes' thought
+    r = attempt(client, p, "e2e4", time_used=590.0).json()
+    assert r["outcome"] == "pass" and not r["time"]["timed_out"] and r["rated"]
+    assert r["time"]["scored_at"] == timemodel.UNTIMED_SECONDS  # rated as if it had 2 minutes
+    assert r["user"]["after"]["mu"] > r["user"]["before"]["mu"]
+    after = client.get("/api/model").json()["gamma"]
+    assert (after["mu"], after["n"]) == (gamma["mu"], gamma["n"])  # gamma learns nothing from it
+
+
+def test_puzzles_say_when_the_king_starts_in_check(client):
+    assert client.get("/api/puzzle/next").json()["check"] is False
+    assert service.in_check("4k3/8/8/8/8/8/4R3/4K3 b - - 0 1")
+    assert not service.in_check("4k3/8/8/8/8/8/3R4/4K3 b - - 0 1")
+    assert not service.in_check("not a fen")
 
 
 def test_static_files_and_footer_numbers_are_cacheable(client):
