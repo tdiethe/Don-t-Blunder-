@@ -5,8 +5,10 @@ puzzles, a little at a time, and writes them straight into the app's database.
 The app keeps working the whole time. New puzzles are playable as soon as
 they're committed (every couple of seconds), with no redeploy.
 
-**How it runs:** **daily at 04:17 UTC** for about 25 minutes, and on demand
-from the Actions tab. Each run continues where the previous one stopped:
+**How it runs:** **by hand**, from the Actions tab (it ran daily at 04:17 UTC
+until November 2026, when the database had plenty of puzzles; restore the
+`schedule:` trigger in `.github/workflows/mine-puzzles.yml` to bring that back).
+Each run continues where the previous one stopped:
 
 - It works through the newest published month of the
   [lichess open database](https://database.lichess.org/) (public domain, CC0),
@@ -27,10 +29,11 @@ from the Actions tab. Each run continues where the previous one stopped:
 The demo puzzles are removed automatically once there are 100+ real ones.
 
 **Cost:** the repo is private, so Actions minutes count against your allowance
-(2,000 min/month on GitHub's free plan). A daily ~27-minute run uses about
-800 min/month. To mine more, run it manually with a bigger time budget or in
-bulk mode (below), mine from your own machine, or make the repo public: public
-repos get free Actions minutes and faster runners.
+(2,000 min/month on GitHub's free plan). A run uses about its time budget plus a
+few minutes of set-up (a daily 25-minute run would be about 800 min/month). To
+mine more at once, use a bigger time budget or bulk mode (below), mine from your
+own machine, or make the repo public: public repos get free Actions minutes and
+faster runners.
 
 **Rate and storage:** about 120 puzzles a minute per job, and about 4 KB per
 puzzle in Postgres. Neon's free plan (0.5 GB) holds roughly 100,000 puzzles

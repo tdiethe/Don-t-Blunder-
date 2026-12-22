@@ -1,10 +1,12 @@
 # Fit puzzle priors from puzzle features (dontblunder/priors.py) and, if switched
-# on in the admin page (Model tab), apply them. This also runs every day at the
-# end of "Mine lichess puzzles"; run it here to apply a change straight away.
+# on in the admin page (Model tab), apply them. Runs daily, and at the end of any
+# "Mine lichess puzzles" run; run it by hand to apply a change straight away.
 # Needs the DATABASE_URL repository secret. A couple of minutes, no Stockfish.
 name: Fit puzzle priors
 
 on:
+  schedule:
+    - cron: "47 4 * * *"  # daily, 04:47 UTC
   workflow_dispatch:
 
 concurrency:

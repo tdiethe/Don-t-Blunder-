@@ -1,12 +1,14 @@
 # Analyses games that players asked to import on the site (the "Import your
 # games" page). The site starts this workflow when someone queues an import, if
-# Vercel has a GITHUB_DISPATCH_TOKEN (see docs/import-games.md); otherwise the
-# daily "Mine lichess puzzles" run works the queue first.
+# Vercel has a GITHUB_DISPATCH_TOKEN (see docs/import-games.md); otherwise this
+# daily run works the queue (a minute or so when it's empty).
 #
 # Uses the same DATABASE_URL repository secret as the mining workflow.
 name: Import players' games
 
 on:
+  schedule:
+    - cron: "17 4 * * *"  # daily, 04:17 UTC
   workflow_dispatch:
     inputs:
       minutes:

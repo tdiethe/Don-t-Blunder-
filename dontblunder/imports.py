@@ -210,7 +210,7 @@ def dispatch_configured(env=os.environ) -> bool:
 def dispatch_worker(env=os.environ, opener=urllib.request.urlopen) -> bool:
     """Start the import workflow on GitHub Actions now, if a token is configured.
 
-    Best effort: if this fails, the daily mining run works the queue first.
+    Best effort: if this fails, the daily import run (import-games.yml) works the queue.
     """
     if not dispatch_configured(env):
         return False
